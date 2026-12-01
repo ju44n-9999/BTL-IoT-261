@@ -21,6 +21,7 @@ espnow_protocol::SeqDeduplicator seqDedup;
 
 uint32_t txSeq = 0;
 uint32_t lastHeartbeatMs = 0;
+uint32_t lastCommandSeq[SLOT_COUNT] = {0};
 
 char cmdBuf[board_config::SERIAL_CMD_BUF_SIZE];
 size_t cmdLen = 0;
@@ -68,6 +69,13 @@ void sendSlotTelemetry(size_t slotIdx, const char* reason) {
   pkt.stock = slots[slotIdx].stockState();
   pkt.servo = slots[slotIdx].servoState();
   pkt.seq = ++txSeq;
+  const LaserReading reading = lasers[slotIdx].lastReading();
+  pkt.hasSensor = true;
+  pkt.distanceMm = reading.status == LaserStatus::Ok ? reading.distanceMm : -1;
+  pkt.sensorStatus = reading.status == LaserStatus::Ok ? 0 :
+      reading.status == LaserStatus::OutOfRange ? 1 : reading.status == LaserStatus::Timeout ? 2 : 3;
+  pkt.angleDeg = servos[slotIdx].currentAngle();
+  pkt.commandSeq = lastCommandSeq[slotIdx];
 
   char jsonBuf[espnow_protocol::MAX_ESPNOW_JSON_LEN + 1];
   const size_t len =
@@ -131,10 +139,12 @@ void handleIncomingJson(const char* data, size_t len, const char* sourceLabel) {
                   sourceLabel,
                   static_cast<unsigned long>(cmd.seq),
                   cmd.id);
+    sendSlotTelemetry(static_cast<size_t>(cmd.id - 1U), "COMMAND-REPLAY");
     return;
   }
 
   const size_t idx = static_cast<size_t>(cmd.id - 1U);
+  lastCommandSeq[idx] = cmd.seq;
   applySlotServoCommand(idx, cmd.servo == 1U, millis(), sourceLabel);
 }
 

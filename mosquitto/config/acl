@@ -1,0 +1,12 @@
+user gateway
+topic readwrite vendoai/v1/#
+
+user device
+topic read vendoai/v1/+/control/command
+topic read vendoai/v1/+/control/result-ack
+topic write vendoai/v1/+/sensor/telemetry
+topic write vendoai/v1/+/control/status
+topic write vendoai/v1/+/control/ack
+topic write vendoai/v1/+/control/result
+topic write vendoai/v1/+/control/ota
+topic write vendoai/v1/+/ai/prediction

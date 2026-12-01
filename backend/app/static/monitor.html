@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VendoAI monitor</title>
+  <link rel="stylesheet" href="/static/monitor.css">
+</head>
+<body>
+  <header>
+    <h1>VendoAI monitor</h1>
+    <p id="banner"></p>
+  </header>
+  <section id="login-panel">
+    <form id="login-form">
+      <label>Username <input id="username" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="login-error" class="error"></p>
+  </section>
+  <main id="app" hidden>
+    <section class="grid" id="health"></section>
+    <section>
+      <h2>Machines</h2>
+      <div id="machines"></div>
+    </section>
+    <section>
+      <h2>Dispense</h2>
+      <form id="dispense-form">
+        <label>Machine <input id="dispense-machine" value="VENDO_01" required></label>
+        <label>Slot <input id="dispense-slot" value="A01" required></label>
+        <button type="submit">Dispense</button>
+      </form>
+      <pre id="dispense-result"></pre>
+    </section>
+    <section>
+      <h2>Assistant</h2>
+      <form id="chat-form">
+        <label>Question <input id="chat-message" value="Which slots are running low?" required></label>
+        <button type="submit">Ask</button>
+      </form>
+      <pre id="chat-result"></pre>
+    </section>
+    <section>
+      <h2>Live events</h2>
+      <pre id="events"></pre>
+    </section>
+  </main>
+  <script src="/static/monitor.js"></script>
+</body>
+</html>

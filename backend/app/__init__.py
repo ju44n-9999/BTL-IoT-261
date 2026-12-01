@@ -1,0 +1,1 @@
+"""VendoAI gateway application."""

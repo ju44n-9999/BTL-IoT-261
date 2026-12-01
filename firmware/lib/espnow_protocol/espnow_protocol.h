@@ -13,6 +13,11 @@ struct TelemetryPacket {
   uint8_t stock = 0;
   uint8_t servo = 0;
   uint32_t seq = 0;
+  bool hasSensor = false;
+  int32_t distanceMm = -1;
+  uint8_t sensorStatus = 3;  // 0 OK, 1 OUT_OF_RANGE, 2 TIMEOUT, 3 NOT_READY
+  uint16_t angleDeg = 180;  // PWM target, not physical position feedback
+  uint32_t commandSeq = 0;  // Last command applied by this slot
 };
 
 struct CommandPacket {

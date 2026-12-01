@@ -60,6 +60,6 @@ constexpr uint8_t ESPNOW_WIFI_CHANNEL = 1;
 constexpr uint8_t ESPNOW_PEER_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 constexpr size_t ESPNOW_MAX_PAYLOAD_LEN = 250;
 constexpr size_t ESPNOW_RX_QUEUE_SIZE = 8;
-constexpr uint32_t TELEMETRY_HEARTBEAT_MS = 300000UL;  // 5 minutes
+constexpr uint32_t TELEMETRY_HEARTBEAT_MS = 1000UL;  // Live web telemetry: once per second
 
 }  // namespace board_config

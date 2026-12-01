@@ -94,13 +94,24 @@ size_t encodeTelemetryJson(const TelemetryPacket& pkt,
     return 0;
   }
 
-  const int written = snprintf(outBuf,
+  int written = snprintf(outBuf,
                                outBufSize,
                                "{\"id\":%u,\"stock\":%u,\"servo\":%u,\"seq\":%lu}",
                                static_cast<unsigned int>(pkt.id),
                                static_cast<unsigned int>(pkt.stock),
                                static_cast<unsigned int>(pkt.servo),
                                static_cast<unsigned long>(pkt.seq));
+  if (pkt.hasSensor) {
+    if (pkt.sensorStatus > 3 || pkt.angleDeg > 180 ||
+        (pkt.sensorStatus == 0 && (pkt.distanceMm < 0 || pkt.distanceMm >= 8190))) return 0;
+    const char* statuses[] = {"OK", "OUT_OF_RANGE", "TIMEOUT", "NOT_READY"};
+    char distance[16] = "null";
+    if (pkt.sensorStatus == 0) snprintf(distance, sizeof(distance), "%ld", static_cast<long>(pkt.distanceMm));
+    written = snprintf(outBuf, outBufSize,
+      "{\"id\":%u,\"stock\":%u,\"servo\":%u,\"seq\":%lu,\"distance_mm\":%s,\"sensor_status\":\"%s\",\"angle_deg\":%u,\"command_seq\":%lu}",
+      pkt.id, pkt.stock, pkt.servo, static_cast<unsigned long>(pkt.seq), distance,
+      statuses[pkt.sensorStatus], pkt.angleDeg, static_cast<unsigned long>(pkt.commandSeq));
+  }
   if (written <= 0) {
     return 0;
   }

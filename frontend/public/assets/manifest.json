@@ -1,0 +1,33 @@
+{
+  "assets": "Original illustrative UI assets for VendoAI",
+  "note": "Generic illustrations; not extracted from reference screenshot; no external image URLs required.",
+  "usage": "Copy contents to frontend/public/assets and use /assets/products/cola-red.png etc.",
+  "files": [
+    "products/potato-chips.png",
+    "products/mineral-water.png",
+    "products/potato-chips.svg",
+    "products/cola-blue.png",
+    "products/energy-drink.svg",
+    "products/mineral-water.svg",
+    "products/energy-drink.png",
+    "products/green-tea.svg",
+    "products/green-tea.png",
+    "products/cola-red.svg",
+    "products/cola-blue.svg",
+    "products/cola-red.png",
+    "states/offline.svg",
+    "states/no-transactions.svg",
+    "states/no-transactions.png",
+    "states/offline.png",
+    "states/no-alerts.svg",
+    "states/no-alerts.png",
+    "states/empty-inventory.png",
+    "states/empty-inventory.svg",
+    "machines/vending-machine.png",
+    "machines/vending-machine.svg",
+    "branding/vendoai-logo.png",
+    "branding/vendoai-logo.svg",
+    "backgrounds/dashboard-glow.svg",
+    "backgrounds/dashboard-glow.png"
+  ]
+}

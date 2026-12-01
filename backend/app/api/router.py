@@ -1,0 +1,16 @@
+from fastapi import APIRouter
+
+from app.api import ai, alerts, assistant, auth, dispensing, firmware, inventory, machines, payments, products, telemetry
+
+router = APIRouter()
+router.include_router(auth.router)
+router.include_router(machines.router)
+router.include_router(products.router)
+router.include_router(inventory.router)
+router.include_router(dispensing.router)
+router.include_router(telemetry.router)
+router.include_router(alerts.router)
+router.include_router(ai.router)
+router.include_router(assistant.router)
+router.include_router(firmware.router)
+router.include_router(payments.router)
