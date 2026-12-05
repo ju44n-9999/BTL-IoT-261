@@ -1,0 +1,116 @@
+# Kết nối phần cứng thật với dashboard và CoreIoT
+
+Luồng dữ liệu:
+
+`VL53L0X/SG90 → firmwareSlave → ESP-NOW kênh 1 → firmwareMaster → USB serial → gateway.py`
+
+Gateway gửi song song tới CoreIoT (`v1/gateway/*`) và MQTT local (`vendoai/v1/*`) khi bật bridge. Backend lưu PostgreSQL, dashboard đọc API/WebSocket. Không cần frontend đọc trực tiếp dữ liệu cloud.
+
+## 1. Build và nạp
+
+Tại thư mục gốc repository:
+
+```sh
+pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8
+pio run -d firmwareMaster -e yolo_uno
+```
+
+Thêm `-t upload --upload-port <COM hoặc /dev/ttyACM…>` cho đúng board. Không dùng `yolo_uno_demo` khi kiểm tra thiết bị thật. Board master và slave phải cùng kênh 1. Master ghim MAC controller đầu tiên gửi telemetry hợp lệ cho tới khi reboot; bật đúng một slave của máy trong lúc ghép. Đây chưa phải ghép cặp có mã hóa/xác thực.
+
+## 2. Chạy web/backend
+
+```sh
+docker compose up -d --build backend web ai-service
+```
+
+Dashboard http://localhost:8080. MQTT local đã ánh xạ cổng `11883`, database nằm trong Docker. Seed tạo `VENDO_01`, `VENDO_01-CONTROL`, `VENDO_01-SENSOR`, các ngăn A01/A02/A03. Mapping radio id 1/2/3 tương ứng A01/A02/A03. Nếu dùng mã khác, phải tạo machine/devices/slots phù hợp trước.
+
+## 3. Chạy gateway trên máy đang cắm USB
+
+Không mở Serial Monitor cùng lúc với gateway. Dùng Python trên Windows nếu cổng COM thuộc Windows; chạy gateway trong WSL chỉ khi USB đã được attach vào WSL.
+
+```powershell
+python -m pip install -r gateway/requirements.txt
+$env:BACKEND_MQTT_ENABLED="true"
+$env:BACKEND_MQTT_HOST="127.0.0.1"
+$env:BACKEND_MQTT_PORT="11883"
+$env:BACKEND_MACHINE_ID="VENDO_01"
+python gateway/gateway.py --serial-port COM5 --device <ten-thiet-bi-CoreIoT>
+```
+
+Thay COM5 và tên thiết bị bằng thông tin thật. Token CoreIoT được hỏi kín trong terminal hoặc đọc từ file local `gateway/secrets_local.py` theo example. Không commit token. Username/password MQTT local đọc từ `BACKEND_MQTT_USERNAME` / `BACKEND_MQTT_PASSWORD`; mặc định dùng tài khoản device của Compose, phải đổi tương ứng nếu đã tùy chỉnh broker.
+
+Linux/WSL dùng `export BACKEND_MQTT_ENABLED=true`, `export BACKEND_MACHINE_ID=VENDO_01`, sau đó chạy `python gateway/gateway.py --serial-port /dev/ttyACM0 --device <ten-CoreIoT>`. Không truyền token trên command line.
+
+`--host` và `--tls` phải khớp broker CoreIoT hiện có. Tên thiết bị cloud có thể khác mã VENDO_01; bridge local map độc lập bằng BACKEND_MACHINE_ID. Đừng dùng cùng tài khoản gateway cloud cho hai tiến trình MQTT cạnh tranh sở hữu cùng thiết bị.
+
+## 4. Xác minh dữ liệu thật
+
+- Xem máy VENDO_01 → tab dữ liệu máy: khoảng cách, tình trạng cảm biến, phát hiện sản phẩm và góc PWM servo.
+- Thay đổi vật trước từng cảm biến: kiểm tra đúng ngăn A01/A02/A03, đồng thời xem các key tray1/2/3 trên CoreIoT.
+- Ngắt slave: sau 5 giây, slot báo offline; các node backend offline. Ngắt hẳn gateway: backend đánh dấu stale theo timeout heartbeat (mặc định 30 giây).
+- Lỗi cảm biến truyền null kèm trạng thái lỗi, không biến thành 0 mm.
+- Góc servo là lệnh PWM, không phải góc đo thực tế. Stock là có/hết, không phải số lượng sản phẩm.
+
+## Phạm vi chưa hoàn tất trên phần cứng
+
+Firmware master mới nối telemetry ESP-NOW và getStatus qua USB. Không hỗ trợ giao dịch DISPENSE có xác nhận rơi sản phẩm, OTA hoặc hiển thị QR. Bridge từ chối DISPENSE và không trừ tồn kho; điều khiển servo hiện vẫn dùng giao diện firmware/web_gateway hoặc CLI slave. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi; không thể coi xoay servo là bán hàng thành công.
+
+Backend CoreIoT connector mặc định tắt. Gateway PC hiện sở hữu kết nối telemetry cloud; AI/outbox backend chỉ đồng bộ khi cấu hình connector riêng đúng thiết bị/credential. Việc model AI phân tích trực tiếp stream cần cửa sổ mẫu cùng timestamp/uptime và model đã huấn luyện; dashboard chỉ hiển thị dữ liệu đo/thống kê khi chưa có model.
+
+Các bước kiểm thử trên chỉ được coi là đạt sau khi thực hiện với hai board và tenant CoreIoT thật.
+
+## Chưa cấu hình CoreIoT
+
+Master dùng YoloUNO (`yolo_uno`), slave dùng ESP32-S3. Có thể chạy riêng backend/web trước:
+
+```powershell
+$env:BACKEND_MQTT_ENABLED="true"
+python gateway/gateway.py --serial-port COM5 --no-coreiot
+```
+
+Thay COM5 bằng cổng master. Chế độ này không hỏi token và không kết nối cloud. Khi có CoreIoT, bỏ `--no-coreiot`, thêm `--host <broker> --device <ten-thiet-bi>` và `--tls` nếu broker yêu cầu. Không cần sửa/nạp lại firmware chỉ để đổi cấu hình cloud.
+
+## Dùng file .env (không phải gõ lại $env mỗi lần)
+
+Máy host backend tạo file ở gốc repo:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Máy thành viên tạo file riêng cho gateway:
+
+```powershell
+Copy-Item gateway/.env.example gateway/.env
+python -m pip install -r gateway/requirements.txt
+```
+
+Chỉnh `gateway/.env`: `SERIAL_PORT` là cổng YoloUNO, `BACKEND_MQTT_HOST` là IP LAN máy host. Username/password phải khớp MQTT của host. Sau đó mỗi lần chỉ chạy:
+
+```powershell
+python gateway/gateway.py
+```
+
+`COREIOT_ENABLED=false` chạy local, không cần token. Gateway tự đọc `gateway/.env`; biến môi trường terminal ưu tiên hơn file, và tham số CLI ưu tiên hơn cấu hình tương ứng. Khởi động lại gateway sau khi sửa file. Hai file `.env` đều được Git bỏ qua; `.env.example` được chia sẻ. Không chạy lệnh copy lại lên file đã tùy chỉnh vì sẽ ghi đè cấu hình.
+
+## Máy thành viên kết nối host LAN hiện tại
+
+Mẫu gateway đang trỏ đến `192.168.2.167:11883`. Máy host dùng `gateway/.env` trỏ về `127.0.0.1`. Nếu IP Wi-Fi host đổi, cập nhật BACKEND_MQTT_HOST trên máy thành viên. Máy host phải cùng LAN và bật Docker.
+
+Wi-Fi host hiện là profile Public; rule chỉ cho Private không áp dụng. Mở PowerShell **Run as Administrator trên host**, chạy một lần:
+
+```powershell
+New-NetFirewallRule -Name "VendoAI-MQTT-WiFi-LAN" -DisplayName "VendoAI MQTT WiFi LAN" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 11883 -RemoteAddress LocalSubnet -InterfaceAlias "Wi-Fi" -Profile Any
+```
+
+Trên máy thành viên, kiểm tra trước khi chạy gateway:
+
+```powershell
+Test-NetConnection 192.168.2.167 -Port 11883
+Copy-Item gateway/.env.example gateway/.env
+python -m pip install -r gateway/requirements.txt
+python gateway/gateway.py
+```
+
+Chỉ copy lần đầu; sửa SERIAL_PORT cho đúng cổng master, đóng Serial Monitor. `TcpTestSucceeded` phải là True. Nếu False, kiểm tra firewall và chức năng chặn giao tiếp giữa các client trên router. Không cần mở PostgreSQL ra LAN.

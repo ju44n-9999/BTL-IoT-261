@@ -1,0 +1,156 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vendoai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vendoai_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-vendoai}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mosquitto:
+    build: ./mosquitto
+    environment:
+      MQTT_USERNAME: ${MQTT_USERNAME:-gateway}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-vendoai_gateway_dev_password}
+      MQTT_DEVICE_USERNAME: ${MQTT_DEVICE_USERNAME:-device}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-vendoai_device_dev_password}
+    ports:
+      - "11883:1883"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h localhost -u $$MQTT_USERNAME -P $$MQTT_PASSWORD -t vendoai/v1/health/ping -m ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PROVISIONING_SECRET: ${PROVISIONING_SECRET:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-vendoai}:${POSTGRES_PASSWORD:-vendoai_dev_password}@postgres:5432/${POSTGRES_DB:-vendoai}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-use-a-long-random-string}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000,http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173}
+      MQTT_ENABLED: "true"
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_USERNAME: ${MQTT_USERNAME:-gateway}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-vendoai_gateway_dev_password}
+      MQTT_DEVICE_USERNAME: ${MQTT_DEVICE_USERNAME:-device}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-vendoai_device_dev_password}
+      DEVICE_TRANSPORT: mqtt
+      COREIOT_ENABLED: ${COREIOT_ENABLED:-false}
+      COREIOT_MODE: ${COREIOT_MODE:-gateway}
+      COREIOT_MQTT_HOST: ${COREIOT_MQTT_HOST:-}
+      COREIOT_MQTT_PORT: ${COREIOT_MQTT_PORT:-1883}
+      COREIOT_GATEWAY_TOKEN: ${COREIOT_GATEWAY_TOKEN:-}
+      COREIOT_DEVICE_TOKENS: ${COREIOT_DEVICE_TOKENS:-{}}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-true}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-90}
+      AI_SERVICE_URL: http://ai-service:8100
+      AI_AUTO_ANALYZE: ${AI_AUTO_ANALYZE:-true}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vendoai.local}
+      CUSTOMER_USERNAME: ${CUSTOMER_USERNAME:-customer}
+      CUSTOMER_PASSWORD: ${CUSTOMER_PASSWORD:-customer123}
+      CUSTOMER_EMAIL: ${CUSTOMER_EMAIL:-customer@vendoai.local}
+      DEVICE_TOKEN_CONTROL: ${DEVICE_TOKEN_CONTROL:-dev-control-token}
+      DEVICE_TOKEN_SENSOR: ${DEVICE_TOKEN_SENSOR:-dev-sensor-token}
+      FIRMWARE_STORAGE_DIR: /data/firmware
+      FIRMWARE_PUBLIC_BASE_URL: ${FIRMWARE_PUBLIC_BASE_URL:-http://backend:8000}
+      WORKERS_ENABLED: "true"
+      PAYMENT_MODE: ${PAYMENT_MODE:-sandbox}
+      PAYMENT_ORDER_TTL_SECONDS: ${PAYMENT_ORDER_TTL_SECONDS:-300}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - firmware_data:/data/firmware
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    restart: unless-stopped
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      MODEL_PATH: /app/models/dispense_fault_rf.joblib
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+    ports:
+      - "127.0.0.1:8100:8100"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  simulator:
+    profiles: ["simulation"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - ./simulator:/simulator:ro
+    command: ["python", "/simulator/run_nodes.py", "--host", "mosquitto", "--scenario", "success"]
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      MQTT_DEVICE_USERNAME: ${MQTT_DEVICE_USERNAME:-device}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:-vendoai_device_dev_password}
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  mosquitto_data:
+  firmware_data:

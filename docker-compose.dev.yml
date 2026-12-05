@@ -1,0 +1,10 @@
+services:
+  backend:
+    volumes:
+      - ./backend/app:/app/app
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+  ai-service:
+    volumes:
+      - ./ai-service/app:/app/app
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8100", "--reload"]

@@ -1,0 +1,72 @@
+"""Local MQTT ingress for the existing backend. Never fabricates sale results."""
+import json
+import logging
+import uuid
+import paho.mqtt.client as mqtt
+
+class BackendBridge:
+    def __init__(self, host, port, username, password, machine="VENDO_01"):
+        self.machine = machine
+        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vendoai-radio-" + uuid.uuid4().hex[:12])
+        self.client.username_pw_set(username, password)
+        self.client.reconnect_delay_set(1, 30)
+        self.client.on_connect = self.on_connect
+        self.client.on_message = self.on_message
+        self.host, self.port = host, port
+
+    def start(self):
+        self.client.connect_async(self.host, self.port, 30)
+        self.client.loop_start()
+
+    def stop(self):
+        self.client.disconnect()
+        self.client.loop_stop()
+
+    def on_connect(self, client, userdata, flags, reason, properties):
+        if reason.is_failure:
+            logging.error("Local backend MQTT connection rejected: %s", reason)
+            return
+        client.subscribe(f"vendoai/v1/{self.machine}/control/command", qos=1)
+
+    def send(self, kind, body):
+        if not self.client.is_connected():
+            return  # No stale replay: live samples only. JSONL capture is a separate tool.
+        payload = {"schema_version": 1, "machine_id": self.machine,
+                   "message_id": uuid.uuid4().hex, **body}
+        self.client.publish(f"vendoai/v1/{self.machine}/{kind}", json.dumps(payload), qos=1, retain=False)
+
+    def on_message(self, client, userdata, msg):
+        if msg.retain:
+            return
+        try:
+            body = json.loads(msg.payload)
+        except (ValueError, UnicodeError):
+            return
+        if not isinstance(body, dict) or body.get("machine_id") != self.machine:
+            return
+        # Current hardware has no drop feedback or OTA/payment display implementation.
+        # Reject DISPENSE instead of marking a servo movement as a successful sale.
+        if body.get("action") == "DISPENSE" and isinstance(body.get("command_id"), str):
+            self.send("control/ack", {"command_id": body["command_id"], "accepted": False})
+
+    def forward(self, frame):
+        master_online = frame is not None
+        slots = frame.get("slots", []) if master_online else []
+        slave_online = master_online and frame.get("slave_online") is True
+        for suffix, online in (("CONTROL", slave_online), ("SENSOR", slave_online)):
+            self.send("control/status", {"device_id": f"{self.machine}-{suffix}",
+                                       "status": "ONLINE" if online else "OFFLINE"})
+        for slot in slots:
+            if not isinstance(slot, dict) or type(slot.get("id")) is not int or slot["id"] not in (1, 2, 3):
+                continue
+            online = slot.get("online") is True
+            payload = {"device_id": f"{self.machine}-SENSOR", "telemetry_type": "distance_sensor",
+                       "slot_code": f"A{slot['id']:02d}", "sensor_online": online,
+                       "inventory_authoritative": False, "source": "espnow_serial",
+                       "demo": frame.get("demo") is True}
+            if online:
+                for key in ("distance_mm", "sensor_status", "stock", "servo", "angle_deg", "command_seq", "seq", "age_ms"):
+                    payload[key] = slot.get(key)
+            else:
+                payload.update(distance_mm=None, sensor_status="OFFLINE")
+            self.send("sensor/telemetry", payload)

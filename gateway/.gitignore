@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+/secrets_local.py
+
+/secrets_local*.py
+!/secrets_local.py.example
