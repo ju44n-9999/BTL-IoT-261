@@ -2,7 +2,6 @@
 import uuid
 from datetime import timedelta
 from decimal import Decimal
-from urllib.parse import urlencode
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -149,12 +148,14 @@ async def create_order(session: AsyncSession, *, machine_ref: str, slot_code: st
         raise AppError("NO_CONTROL_NODE", "Control node is not registered", 409)
     order_id = uuid.uuid4()
     code = f"SIM{order_id.hex[:20].upper()}"
-    qr_text = "vendoai-sandbox://bank-transfer?" + urlencode({"order_id": str(order_id), "reference": code, "amount": int(amount), "currency": "VND"})
+    from app.services.sandbox_links import payment_link
+    expires_at = utcnow() + timedelta(seconds=get_settings().payment_order_ttl_seconds)
+    qr_text = payment_link(order_id, expires_at)
     order = PurchaseOrder(id=order_id, request_id=request_id, code=code, machine_id=machine.id,
         slot_id=slot.id, product_id=product.id, product_name=product.name, product_facts_hash=current_facts, amount=int(amount),
         currency="VND", method="BANK_TRANSFER", sandbox=True, reference=code, qr_text=qr_text,
         status="WAITING_PAYMENT", payment_status="UNPAID", refund_status="NONE", revision=1,
-        expires_at=utcnow() + timedelta(seconds=get_settings().payment_order_ttl_seconds))
+        expires_at=expires_at)
     session.add(order)
     await session.flush()
     await queue_display(session, order, initial=True)

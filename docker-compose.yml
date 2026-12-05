@@ -83,6 +83,7 @@ services:
       FIRMWARE_STORAGE_DIR: /data/firmware
       FIRMWARE_PUBLIC_BASE_URL: ${FIRMWARE_PUBLIC_BASE_URL:-http://backend:8000}
       WORKERS_ENABLED: "true"
+      SANDBOX_PUBLIC_BASE_URL: ${SANDBOX_PUBLIC_BASE_URL:-http://127.0.0.1:8080}
       PAYMENT_MODE: ${PAYMENT_MODE:-sandbox}
       PAYMENT_ORDER_TTL_SECONDS: ${PAYMENT_ORDER_TTL_SECONDS:-300}
     ports:
@@ -126,7 +127,7 @@ services:
   web:
     build: ./frontend
     ports:
-      - "127.0.0.1:8080:80"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:8080:80"
     depends_on:
       backend:
         condition: service_healthy

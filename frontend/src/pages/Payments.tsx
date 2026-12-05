@@ -1,3 +1,4 @@
+import { requestId } from "../api";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, apiBlob, type Machine, type Page, type Product, type PurchaseOrder, type SandboxTransfer, type Slot } from "../api";
 import { canOperate, useAuth } from "../auth";
@@ -150,7 +151,7 @@ export function Payments() {
   async function createOrder() {
     await act(async () => {
       const key = `${machine}/${slot}`;
-      if (createAttempt.current?.key !== key) createAttempt.current = { key, id: crypto.randomUUID() };
+      if (createAttempt.current?.key !== key) createAttempt.current = { key, id: requestId() };
       const created = await api<PurchaseOrder>("/api/v1/orders", { method: "POST", body: JSON.stringify({
         machine_id: machine, slot_code: slot, request_id: createAttempt.current.id, method: "BANK_TRANSFER",
       }) });
@@ -171,7 +172,7 @@ export function Payments() {
     setConfirm(null);
     await act(async () => {
       const key = `${order.id}/${value}/${reference.trim()}`;
-      if (creditAttempt.current?.key !== key) creditAttempt.current = { key, id: crypto.randomUUID() };
+      if (creditAttempt.current?.key !== key) creditAttempt.current = { key, id: requestId() };
       const receipt = await api<SandboxTransfer>(`/api/v1/payments/sandbox/orders/${order.id}/transfers`, {
         method: "POST", body: JSON.stringify({ transfer_id: creditAttempt.current.id, amount: value, reference: reference.trim(), method: "BANK_TRANSFER", currency: "VND" }),
       });
@@ -184,7 +185,7 @@ export function Payments() {
   async function refund(transfer: SandboxTransfer) {
     setConfirm(null);
     await act(async () => {
-      if (!refundAttempts.current.has(transfer.id)) refundAttempts.current.set(transfer.id, crypto.randomUUID());
+      if (!refundAttempts.current.has(transfer.id)) refundAttempts.current.set(transfer.id, requestId());
       await api(`/api/v1/payments/sandbox/transfers/${transfer.id}/refund`, { method: "POST",
         body: JSON.stringify({ refund_reference: refundAttempts.current.get(transfer.id) }) });
       await refreshOrder(transfer.order_id); toast("success", t("Đã hoàn tiền mô phỏng"));

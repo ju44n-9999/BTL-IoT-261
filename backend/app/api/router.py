@@ -23,3 +23,6 @@ router.include_router(provisioning.router)
 
 from app.api import recommendations
 router.include_router(recommendations.router)
+
+from app.api import sandbox_mobile
+router.include_router(sandbox_mobile.router)

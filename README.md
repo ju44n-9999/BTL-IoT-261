@@ -109,3 +109,22 @@ Web YoloUNO dùng cùng component tư vấn React. Model chạy trên PC gateway
 Model và structured outputs: [Qwen3 0.6B](https://ollama.com/library/qwen3:0.6b), [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
 
 Khởi tạo sử dụng thực tế mặc định đặt `SEED_DEMO=false`: chỉ tạo tài khoản và định danh máy/thiết bị, không tạo sản phẩm, tồn kho, vị trí hoặc phiên bản giả. Thêm sản phẩm và cấu hình ngăn theo máy thực tế trước khi sử dụng. Không đổi mã `VENDO_01`/mã node nếu chưa đồng bộ cấu hình gateway và firmware.
+
+### Qu?t QR b?ng ?i?n tho?i ?? thanh to?n sandbox
+
+??t hai bi?n trong `.env` theo IP Wi-Fi/LAN c?a m?y ch?y Docker, v? d?:
+
+```dotenv
+SANDBOX_PUBLIC_BASE_URL=http://192.168.2.167:8080
+WEB_BIND_ADDRESS=192.168.2.167
+```
+
+Ch?y `docker compose up -d --build backend web`. ?i?n tho?i v? m?y ch? ph?i truy c?p ???c nhau tr?n c?ng m?ng; m? c?ng TCP 8080 cho m?ng LAN n?u firewall ch?n. M? dashboard b?ng ??a ch? LAN tr?n, t?o ??n m?i, d?ng camera ?i?n tho?i qu?t QR v? m? ???ng d?n. Trang ?i?n tho?i kh?ng c?n ??ng nh?p; ki?m tra ??n r?i b?m **X?c nh?n thanh to?n th? nghi?m**. Kh?ng chuy?n ti?n th?t. Qu?t/m? link kh?ng t? thanh to?n. M? QR ch? c?p quy?n x?c nh?n ??ng ??n ?? v? c? h?n; kh?ng chia s? QR c?a ??n ?ang ch?.
+
+Backend t? l?y s? ti?n/n?i dung t? ??n, kh?ng tin s? ti?n do ?i?n tho?i g?i. X?c nh?n tr?ng kh?ng t?o l?n xu?t h?ng th? hai. Dashboard t? c?p nh?t. Thanh to?n ???c x?c nh?n v? xu?t h?ng th?nh c?ng l? hai tr?ng th?i kh?c nhau; gateway/firmware v?n ph?i c? lu?ng DISPENSE v? ph?n h?i k?t qu? th?t. ??n c? d?ng m? `vendoai-sandbox://` c?n h?y v? t?o l?i ?? c? QR ???ng d?n m?i. Thay IP khi ??i m?ng v? t?o l?i ??n. B?n web nh?ng firmware d?ng c?ng trang thanh to?n n?y; c?n build/n?p firmware m?i khi c?p nh?t UI.
+
+Nếu Windows chặn điện thoại, chạy PowerShell **Administrator** (thay IP/subnet theo mạng của bạn):
+
+```powershell
+New-NetFirewallRule -DisplayName "VendoAI sandbox phone (Wi-Fi LAN)" -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 192.168.2.167 -LocalPort 8080 -RemoteAddress 192.168.2.0/24 -InterfaceAlias "Wi-Fi" -Profile Any
+```

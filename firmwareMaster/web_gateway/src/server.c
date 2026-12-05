@@ -224,7 +224,7 @@ static esp_err_t serve_ui(httpd_req_t *req) {
         if (!strcmp(WEB_ASSETS[i].path, "/index.html")) index = &WEB_ASSETS[i];
         if (!strcmp(WEB_ASSETS[i].path, path)) asset = &WEB_ASSETS[i];
     }
-    const char *routes[] = {"/", "/wifi", "/hardware", "/login", "/overview", "/machines", "/inventory", "/dispense", "/products", "/payments", "/alerts", "/assistant", "/shop"};
+    const char *routes[] = {"/", "/wifi", "/hardware", "/login", "/overview", "/machines", "/inventory", "/dispense", "/products", "/payments", "/alerts", "/assistant", "/shop", "/sandbox/pay"};
     for (size_t i = 0; !asset && i < sizeof(routes)/sizeof(routes[0]); ++i) if (!strcmp(path, routes[i])) asset = index;
     if (!asset) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
     httpd_resp_set_type(req, asset->mime);

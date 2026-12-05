@@ -12,6 +12,7 @@ import { Overview } from "./pages/Overview";
 import { Products } from "./pages/Products";
 import { Payments } from "./pages/Payments";
 import { Wifi } from "./pages/Wifi";
+import { SandboxPay } from "./pages/SandboxPay";
 import { Shop } from "./pages/Shop";
 import { deviceUI } from "./device";
 
@@ -30,6 +31,7 @@ export function App() {
     <Routes>
       <Route path="/wifi" element={<Wifi />} />
       {deviceUI && <Route path="/" element={<Navigate to="/overview" replace />} />}
+      <Route path="/sandbox/pay" element={<SandboxPay />} />
       <Route path="/shop" element={<Shop />} />
       <Route path="/login" element={<Login />} />
       <Route element={<Gate />}>

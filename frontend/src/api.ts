@@ -234,3 +234,9 @@ export type SandboxTransfer = {
   id: string; transfer_id: string; order_id: string; amount: number; reference: string; status: string;
   requires_refund: boolean; refund_reference: string | null; refunded_at: string | null;
 };
+
+// getRandomValues also works on HTTP LAN origins, unlike randomUUID.
+export function requestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}

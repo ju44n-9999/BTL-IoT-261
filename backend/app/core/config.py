@@ -87,6 +87,7 @@ class Settings(BaseSettings):
 
     workers_enabled: bool = True
     payment_mode: Literal["disabled", "sandbox"] = "disabled"
+    sandbox_public_base_url: str = "http://127.0.0.1:8080"
     payment_order_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     allow_device_auto_register: bool = False
     dispense_ack_timeout_seconds: int = 8

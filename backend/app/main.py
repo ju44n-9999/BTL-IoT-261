@@ -43,6 +43,9 @@ class CorrelationMiddleware:
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 raw = list(message.get("headers", []))
+                if scope.get("path", "").startswith("/api/v1/sandbox-payment/"):
+                    raw = [(k,v) for k,v in raw if k.lower() != b"cache-control"]
+                    raw.append((b"cache-control", b"no-store"))
                 policy = b"default-src 'self'"
                 if scope.get("path") == "/docs":
                     # Swagger creates inline styles; scripts and API calls stay local.

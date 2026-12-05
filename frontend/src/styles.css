@@ -557,3 +557,7 @@ button.slot-card { border: 1px solid #dddffa; }
 .advisor-results details { font-size:.9rem; }
 
 .shop-catalog > h2 { margin:24px 0 16px; }
+
+.sandbox-mobile { max-width: 520px; margin: 0 auto; padding: 20px 14px; }
+.sandbox-mobile .panel { padding: 24px; overflow-wrap: anywhere; }
+.sandbox-mobile .btn-primary { width: 100%; min-height: 48px; white-space: normal; }

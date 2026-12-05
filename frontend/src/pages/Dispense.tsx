@@ -1,3 +1,4 @@
+import { requestId } from "../api";
 import { t, useLanguage } from "../i18n";
 import { useEffect, useState } from "react";
 import { api, type Dispense, type Machine, type Page, type Product, type Slot } from "../api";
@@ -56,7 +57,7 @@ export function DispensePage() {
     try {
       const body = await api<Dispense>("/api/v1/dispense", {
         method: "POST",
-        body: JSON.stringify({ machine_id: machine, slot_code: slot, request_id: crypto.randomUUID() }),
+        body: JSON.stringify({ machine_id: machine, slot_code: slot, request_id: requestId() }),
       });
       toast(body.status === "FAILED" ? "danger" : "success", `${body.transaction_code}: ${dispenseStatus(body.status)}`);
       setDetail(body);
