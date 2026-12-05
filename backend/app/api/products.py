@@ -13,15 +13,7 @@ router = APIRouter(prefix="/products", tags=["products"])
 
 
 def _out(product) -> ProductOut:
-    return ProductOut(
-        id=product.id,
-        sku=product.sku,
-        name=product.name,
-        description=product.description,
-        price=float(product.price),
-        image_url=product.image_url,
-        is_active=product.is_active,
-    )
+    return ProductOut.model_validate(product)
 
 
 @router.get("", response_model=Page)

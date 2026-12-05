@@ -20,3 +20,6 @@ router.include_router(shop.router)
 
 from app.api import provisioning
 router.include_router(provisioning.router)
+
+from app.api import recommendations
+router.include_router(recommendations.router)

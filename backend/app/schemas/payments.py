@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -11,6 +12,9 @@ class OrderIn(BaseModel):
     slot_code: str = Field(min_length=1, max_length=16)
     request_id: str = Field(min_length=1, max_length=64)
     method: Literal["BANK_TRANSFER"] = "BANK_TRANSFER"
+    expected_price: Decimal | None = Field(default=None,ge=0,le=1000000,decimal_places=2)
+    expected_product_id: UUID | None = None
+    expected_product_facts_hash: str | None = Field(default=None,pattern="^[0-9a-f]{64}$")
 
 
 class OrderOut(BaseModel):

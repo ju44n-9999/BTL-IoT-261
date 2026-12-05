@@ -145,7 +145,13 @@ export type MachineStatus = {
   slots_low_stock: number;
 };
 
-export type Product = {
+export type ProductFacts = {
+  category: "water" | "coffee" | "tea" | "soft_drink" | "energy_drink" | "snack" | "other" | null;
+  volume_ml: number | null; sugar_g: number | null; caffeine_mg: number | null;
+  ingredients: string | null; attributes_source: string | null; attributes_verified: boolean;
+};
+
+export type Product = ProductFacts & {
   id: string;
   sku: string;
   name: string;

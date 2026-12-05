@@ -37,7 +37,7 @@ async def transaction(session):
 async def create(body: OrderIn, session: AsyncSession = Depends(get_db), user: User = Depends(require_roles("ADMIN"))):
     async with transaction(session):
         order = await service.create_order(session, machine_ref=body.machine_id, slot_code=body.slot_code,
-            request_id=body.request_id, actor=user.username)
+            request_id=body.request_id, actor=user.username, expected_price=body.expected_price, expected_product_id=body.expected_product_id, expected_product_facts_hash=body.expected_product_facts_hash)
     await service.publish_display_messages(session, order.id)
     return await service.order_view(session, order)
 

@@ -6,7 +6,9 @@ import { useAuth } from "../auth";
 import { useToast } from "../ui";
 
 
-const empty = { sku: "", name: "", price: "10", description: "" };
+import { ProductFactsEditor, emptyProductFacts, facts } from "../components/ProductFactsEditor";
+
+const empty = { ...emptyProductFacts, sku: "", name: "", price: "10", description: "" };
 
 export function Products() {
   const { language } = useLanguage();
@@ -41,7 +43,7 @@ export function Products() {
   async function create(event: FormEvent) {
     event.preventDefault();
     try {
-      await api("/api/v1/products", { method: "POST", body: JSON.stringify({ sku: form.sku.trim(), name: form.name.trim(), price: Number(form.price), description: form.description }) });
+      await api("/api/v1/products", { method: "POST", body: JSON.stringify({ sku: form.sku.trim(), name: form.name.trim(), price: Number(form.price), description: form.description, ...facts(form) }) });
       setCreating(false);
       setForm(empty);
       toast("success", t("Đã thêm sản phẩm"));
@@ -55,7 +57,7 @@ export function Products() {
     event.preventDefault();
     if (!editing) return;
     try {
-      await api(`/api/v1/products/${editing.id}`, { method: "PATCH", body: JSON.stringify({ name: editing.name, price: Number(editing.price), description: editing.description, is_active: editing.is_active }) });
+      await api(`/api/v1/products/${editing.id}`, { method: "PATCH", body: JSON.stringify({ name: editing.name, price: Number(editing.price), description: editing.description, is_active: editing.is_active, ...facts(editing) }) });
       setEditing(null);
       toast("success", t("Đã lưu sản phẩm"));
       await load();
@@ -121,6 +123,7 @@ export function Products() {
             <label className="field"><span>{t("Tên")}</span><input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required /></label>
             <label className="field"><span>{t("Giá")}</span><input type="number" min={0} step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} required /></label>
             <label className="field"><span>{t("Mô tả")}</span><textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+            <ProductFactsEditor value={form} onChange={change=>setForm({...form,...change})} />
             <div className="modal-actions"><button className="btn btn-ghost" type="button" onClick={() => setCreating(false)}>{t("Hủy")}</button><button className="btn btn-primary" type="submit">{t("Lưu")}</button></div>
           </form>
         </div>
@@ -133,6 +136,7 @@ export function Products() {
             <label className="field"><span>{t("Giá")}</span><input type="number" min={0} step="0.01" value={editing.price} onChange={(event) => setEditing({ ...editing, price: Number(event.target.value) })} required /></label>
             <label className="field"><span>{t("Mô tả")}</span><textarea value={editing.description || ""} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>
             <label className="inline"><input type="checkbox" checked={editing.is_active} onChange={(event) => setEditing({ ...editing, is_active: event.target.checked })} /> {t("Đang bán")}</label>
+            <ProductFactsEditor value={editing} onChange={change=>setEditing({...editing,...change})} />
             <div className="modal-actions"><button className="btn btn-ghost" type="button" onClick={() => setEditing(null)}>{t("Hủy")}</button><button className="btn btn-primary" type="submit">{t("Lưu")}</button></div>
           </form>
         </div>

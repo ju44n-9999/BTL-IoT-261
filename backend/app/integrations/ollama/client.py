@@ -31,7 +31,7 @@ class OllamaClient:
         self.model = settings.ollama_model
         self.timeout = settings.ollama_timeout_seconds
 
-    async def complete(self, messages: list[dict]) -> str:
+    async def complete(self, messages: list[dict], *, schema: dict | None = None) -> str:
         if not self.enabled:
             raise OllamaDisabled("Ollama integration is disabled")
         try:
@@ -44,6 +44,7 @@ class OllamaClient:
                         "stream": False,
                         # Qwen3 thinks by default and can return an empty answer.
                         "think": False,
+                        **({"format": schema, "options": {"temperature": 0, "num_predict": 256}} if schema else {}),
                     },
                 )
         except httpx.TimeoutException as exc:

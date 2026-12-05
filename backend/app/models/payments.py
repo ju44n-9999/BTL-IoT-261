@@ -27,6 +27,7 @@ class PurchaseOrder(Base):
     machine_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("machines.id"), index=True)
     slot_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("slots.id"), index=True)
     product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("products.id"))
+    product_facts_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     product_name: Mapped[str] = mapped_column(String(120))
     amount: Mapped[int] = mapped_column(Numeric(12, 0))
     currency: Mapped[str] = mapped_column(String(3), default="VND")

@@ -70,3 +70,40 @@ Chi tiết và key provisioning local: [firmwareMaster/web_gateway](firmwareMast
 Thanh toán hiện dùng sandbox chuyển khoản, không có tiền thật. Backend xác thực số tiền/nội dung theo đơn trước khi phát lệnh cấp hàng. Giao diện phân biệt thanh toán đã nhận, đang cấp hàng, hoàn tất, cần hoàn tiền và cần xác minh. Chỉ kết quả cấp hàng thành công mới trừ tồn kho; không tự phát lại chuyển động khi chưa rõ kết quả.
 
 Việc build/test không thay thế kiểm chứng với mạch thật. AI/chat còn các kiểm thử nâng cấp chưa hoàn tất; các module đang làm dở không nằm trong lần hợp nhất này.
+
+## Ứng dụng AI tư vấn mua hàng trên gateway local
+
+Customer mở `/shop`, chọn máy, mô tả mong muốn hoặc dùng bộ lọc giá/đường/caffeine. Ollama trên PC gateway hiểu nhu cầu; backend chọn tối đa 3 sản phẩm từ danh mục đang có, rồi customer chọn để vào luồng QR sandbox. Model không tạo giá, mã sản phẩm hay xác nhận thanh toán.
+
+### Chuẩn bị model và chạy
+
+```powershell
+ollama pull qwen3:0.6b
+docker compose up -d --build backend web
+```
+
+`SHOP_ADVISOR_MODEL=qwen3:0.6b` dùng riêng cho tư vấn; `OLLAMA_MODEL` của chatbot được giữ nguyên. `OLLAMA_ENABLED=true` và `OLLAMA_BASE_URL` phải trỏ đến Ollama của PC gateway. Timeout tư vấn mặc định 25 giây, đổi được bằng `SHOP_ADVISOR_TIMEOUT_SECONDS` (tối đa 60). Không có model hoặc hết timeout thì UI ghi rõ kết quả chỉ từ bộ lọc danh mục. Trạng thái được kiểm tra lại mỗi 30 giây. Health check chỉ đọc trạng thái, không tự nạp model; bấm tư vấn mới chạy suy luận.
+
+### Dữ liệu sản phẩm cần nhập
+
+Admin vào Sản phẩm → Sửa → Thông tin cho tư vấn AI:
+
+- Chọn loại hàng: nước suối/cà phê/trà/nước ngọt/tăng lực/snack/khác.
+- Nhập đường (g), caffeine (mg) cho **toàn bộ sản phẩm bán ra**, dung tích và thành phần nếu có.
+- Ghi nguồn nhãn đã kiểm tra, rồi đánh dấu đã đối chiếu. Để trống giá trị chưa biết; không dùng số 0 thay cho dữ liệu thiếu.
+
+Migration không tự điền dinh dưỡng cho sản phẩm cũ. Chỉ dữ liệu đã đối chiếu mới được dùng để khẳng định 0 g đường/0 mg caffeine. Lọc “ít ngọt” dùng ngưỡng ứng dụng ≤5 g đường mỗi sản phẩm và hiển thị rõ ngưỡng đã hiểu; không phải tuyên bố phân loại dinh dưỡng trên nhãn. Các yêu cầu dị ứng/y tế/thuộc tính chưa hỗ trợ được trả về để làm rõ, không suy đoán.
+
+### Cách thử
+
+1. Đảm bảo máy online, ngăn được bật/còn hàng và không đang phục vụ một checkout khác.
+2. Đăng nhập `customer / customer123`, nhập “đồ uống không caffeine, dưới 20.000đ” hoặc “Tôi đang khát, chọn thứ gì không có chất kích thích”.
+3. Kiểm tra điều kiện đã hiểu, nguồn nhãn và sản phẩm được chọn. Đổi ngôn ngữ để thử VI/EN.
+4. Bấm Chọn mua; chỉ lúc này mới tạo đơn. Giá/tồn kho/sản phẩm/nhãn được kiểm tra lại. Nếu thay đổi, cần lấy gợi ý mới. Nhãn thay đổi sau khi tạo đơn sẽ được kiểm tra trước dispatch.
+5. Tắt Ollama hoặc đặt OLLAMA_ENABLED=false để kiểm tra fallback. Kết quả cũ hết hạn sau 60 giây trên UI; lời khuyên không giữ hàng.
+
+API: `GET /api/v1/shop/advisor/health`, `POST /api/v1/shop/advisor`. Body gồm machine_id, message (tối đa 500 ký tự), language (vi/en), preferences. API không gửi danh tính, lịch sử mua hàng hay danh mục sản phẩm vào model; chỉ gửi câu hỏi hiện tại. Audit chỉ lưu trạng thái model, các ngăn được gợi ý và độ trễ, không lưu câu hỏi thô.
+
+Web YoloUNO dùng cùng component tư vấn React. Model chạy trên PC gateway, không chạy trên ESP32. Script Arduino theo dõi hash của blob UI để thay đổi frontend được đưa thật vào firmware.bin. Cần nạp lại firmware để nhận UI mới trên board.
+
+Model và structured outputs: [Qwen3 0.6B](https://ollama.com/library/qwen3:0.6b), [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).

@@ -14,6 +14,7 @@ from app.integrations.transport import hub
 from app.models import Device, DispenseTransaction, Machine, OrderDisplayMessage, Product, PurchaseOrder, SandboxTransfer, Slot
 from app.repositories.store import get_machine, maybe_for_update
 from app.services.audit_service import write_audit
+from app.services.product_facts import facts_hash
 from app.services.events import emit
 from app.utils.time import ensure_utc, utcnow
 
@@ -99,7 +100,7 @@ async def expire_order(session: AsyncSession, order: PurchaseOrder) -> bool:
     return False
 
 
-async def create_order(session: AsyncSession, *, machine_ref: str, slot_code: str, request_id: str, actor: str) -> PurchaseOrder:
+async def create_order(session: AsyncSession, *, machine_ref: str, slot_code: str, request_id: str, actor: str, expected_price=None, expected_product_id=None, expected_product_facts_hash=None) -> PurchaseOrder:
     require_sandbox()
     machine = await get_machine(session, machine_ref)
     if machine is None:
@@ -133,7 +134,14 @@ async def create_order(session: AsyncSession, *, machine_ref: str, slot_code: st
     product = await session.get(Product, slot.product_id) if slot.product_id else None
     if product is None or not product.is_active:
         raise AppError("PRODUCT_UNAVAILABLE", "Product is unavailable", 409)
+    current_facts=facts_hash(product)
+    if expected_product_id is not None and str(product.id)!=str(expected_product_id):
+        raise AppError("PRODUCT_CHANGED", "Product changed; refresh recommendations before checkout", 409)
+    if expected_product_facts_hash is not None and current_facts!=expected_product_facts_hash:
+        raise AppError("PRODUCT_CHANGED", "Product facts changed; refresh recommendations before checkout", 409)
     amount = Decimal(str(product.price))
+    if expected_price is not None and amount!=Decimal(str(expected_price)):
+        raise AppError("PRICE_CHANGED", "Price changed; review the updated price before checkout", 409)
     if amount <= 0 or amount != amount.to_integral_value():
         raise AppError("INVALID_VND_PRICE", "Checkout requires a positive whole-VND price", 409)
     control = await session.scalar(select(Device.id).where(Device.machine_id == machine.id, Device.device_type == "CONTROL_NODE"))
@@ -143,7 +151,7 @@ async def create_order(session: AsyncSession, *, machine_ref: str, slot_code: st
     code = f"SIM{order_id.hex[:20].upper()}"
     qr_text = "vendoai-sandbox://bank-transfer?" + urlencode({"order_id": str(order_id), "reference": code, "amount": int(amount), "currency": "VND"})
     order = PurchaseOrder(id=order_id, request_id=request_id, code=code, machine_id=machine.id,
-        slot_id=slot.id, product_id=product.id, product_name=product.name, amount=int(amount),
+        slot_id=slot.id, product_id=product.id, product_name=product.name, product_facts_hash=current_facts, amount=int(amount),
         currency="VND", method="BANK_TRANSFER", sandbox=True, reference=code, qr_text=qr_text,
         status="WAITING_PAYMENT", payment_status="UNPAID", refund_status="NONE", revision=1,
         expires_at=utcnow() + timedelta(seconds=get_settings().payment_order_ttl_seconds))
@@ -229,7 +237,8 @@ async def fulfill_order(session: AsyncSession, order_id: uuid.UUID) -> PurchaseO
         return order
     slot = await session.get(Slot, order.slot_id, populate_existing=True)
     machine = await session.get(Machine, order.machine_id)
-    if slot.product_id != order.product_id:
+    product = await session.get(Product,order.product_id,populate_existing=True)
+    if slot.product_id != order.product_id or product is None or not product.is_active or (order.product_facts_hash is not None and order.product_facts_hash!=facts_hash(product)):
         order.status, order.refund_status = "REFUND_REQUIRED", "REQUIRED"
         await queue_display(session, order)
         return order

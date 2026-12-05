@@ -39,7 +39,11 @@ async def create_product(session: AsyncSession, data: dict, actor: str, actor_us
         price=_money(data["price"]),
         image_url=data.get("image_url"),
         is_active=True,
+        **{key: data.get(key) for key in ("category","volume_ml","sugar_g","caffeine_mg","ingredients","attributes_source")},
+        attributes_verified=bool(data.get("attributes_verified",False)),
     )
+    if product.attributes_verified and not (product.attributes_source or "").strip():
+        raise AppError("PRODUCT_SOURCE_REQUIRED", "Provide the label/source before verifying product facts", 422)
     session.add(product)
     await session.flush()
     await write_audit(
@@ -68,6 +72,14 @@ async def update_product(session: AsyncSession, product_id, changes: dict, actor
             setattr(product, field, changes[field])
     if "price" in changes and changes["price"] is not None:
         product.price = _money(changes["price"])
+    fact_fields=("category","volume_ml","sugar_g","caffeine_mg","ingredients","attributes_source")
+    for field in fact_fields:
+        if field in changes: setattr(product,field,changes[field])
+    # Editing facts invalidates prior verification unless explicitly reviewed in this request.
+    if any(field in changes for field in fact_fields):product.attributes_verified=False
+    if "attributes_verified" in changes:product.attributes_verified=bool(changes["attributes_verified"])
+    if product.attributes_verified and not (product.attributes_source or "").strip():
+        raise AppError("PRODUCT_SOURCE_REQUIRED", "Provide the label/source before verifying product facts", 422)
     product.updated_at = utcnow()
     await write_audit(
         session,

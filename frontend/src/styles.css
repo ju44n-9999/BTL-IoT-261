@@ -533,3 +533,27 @@ button.slot-card { border: 1px solid #dddffa; }
 .device-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .device-command { margin-top: 12px; min-height: 48px; }
 @media (max-width: 1100px) { .device-slots { grid-template-columns: 1fr; } }
+
+/* Shared shopping advisor and admin fact editor. */
+.shopping-advisor { margin: 24px 0; }
+.shopping-advisor .toolbar { align-items: flex-start; gap: 16px; }
+.shopping-advisor .toolbar p { max-width: 650px; }
+.advisor-prompts, .advisor-filters, .advisor-criteria { display:flex; gap:12px; flex-wrap:wrap; margin:14px 0; }
+.advisor-filters > .field { flex:1; min-width:180px; }
+.advisor-criteria span { border:1px solid #d9d2ff; border-radius:20px; padding:6px 12px; background:#f2efff; }
+.advisor-results { margin-top:20px; border-top:1px solid #e5e0fa; padding-top:16px; }
+.advisor-results .catalog-card { display:flex; flex-direction:column; gap:10px; }
+.advisor-results .catalog-card ul { padding-left:20px; }
+.advisor-results .catalog-card button { margin-top:auto; }
+.product-facts-editor { border:1px solid #ddd7ef; border-radius:12px; padding:14px; margin:16px 0; }
+.product-facts-editor p { font-size:.9rem; }
+@media(max-width:600px) { .shopping-advisor .toolbar { flex-direction:column; } .advisor-prompts .btn { width:100%; } }
+
+.modal:has(.product-facts-editor) { max-height:90dvh; overflow-y:auto; }
+.advisor-results .catalog-card small { overflow-wrap:anywhere; }
+
+.shopping-advisor .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.product-facts-editor { min-width:0; }
+.advisor-results details { font-size:.9rem; }
+
+.shop-catalog > h2 { margin:24px 0 16px; }

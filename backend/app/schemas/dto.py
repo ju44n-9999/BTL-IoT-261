@@ -101,7 +101,17 @@ class MachineStatusOut(BaseModel):
     slots_low_stock: int
 
 
-class ProductIn(BaseModel):
+class ProductFacts(BaseModel):
+    category: Literal["water", "coffee", "tea", "soft_drink", "energy_drink", "snack", "other"] | None = None
+    volume_ml: int | None = Field(default=None, ge=1, le=10000)
+    sugar_g: float | None = Field(default=None, ge=0, le=1000, multiple_of=0.01)
+    caffeine_mg: float | None = Field(default=None, ge=0, le=10000, multiple_of=0.01)
+    ingredients: str | None = Field(default=None, max_length=2000)
+    attributes_source: str | None = Field(default=None, max_length=300)
+    attributes_verified: bool = False
+
+
+class ProductIn(ProductFacts):
     sku: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
@@ -109,7 +119,7 @@ class ProductIn(BaseModel):
     image_url: str | None = Field(default=None, max_length=500)
 
 
-class ProductPatch(BaseModel):
+class ProductPatch(ProductFacts):
     name: str | None = Field(default=None, max_length=120)
     description: str | None = None
     price: float | None = Field(default=None, ge=0, le=1_000_000)
@@ -117,7 +127,7 @@ class ProductPatch(BaseModel):
     is_active: bool | None = None
 
 
-class ProductOut(OrmModel):
+class ProductOut(OrmModel, ProductFacts):
     id: uuid.UUID
     sku: str
     name: str

@@ -25,15 +25,15 @@ async def owned(session, order_id, user):
 
 @router.get("/catalog")
 async def catalog(session: AsyncSession=Depends(get_db),user: User=Depends(customer)):
-    rows=(await session.execute(select(Machine,Slot,Product).join(Slot,Slot.machine_id==Machine.id).join(Product,Product.id==Slot.product_id).where(Slot.is_enabled.is_(True),Product.is_active.is_(True)))).all()
-    return [{"machine_id":m.machine_code,"machine_name":m.name,"slot_code":s.slot_code,"product_name":p.name,"sku":p.sku,"price":int(p.price),"available":m.status=="ONLINE" and not m.maintenance_mode and not s.locked and s.current_stock>0} for m,s,p in rows]
+    from app.services.shop_catalog import catalog as load_catalog
+    return await load_catalog(session)
 
 @router.post("/orders",response_model=OrderOut,status_code=201)
 async def create(body: OrderIn,session: AsyncSession=Depends(get_db),user: User=Depends(customer)):
     # Namespace prevents another account from reusing a checkout request key.
     request_id="c_"+uuid.uuid5(user.id,body.request_id).hex
     async with transaction(session):
-        order=await service.create_order(session,machine_ref=body.machine_id,slot_code=body.slot_code,request_id=request_id,actor=user.username)
+        order=await service.create_order(session,machine_ref=body.machine_id,slot_code=body.slot_code,request_id=request_id,actor=user.username,expected_price=body.expected_price,expected_product_id=body.expected_product_id,expected_product_facts_hash=body.expected_product_facts_hash)
         if order.customer_id not in (None,user.id):raise AppError("ORDER_NOT_FOUND","Order not found",404)
         order.customer_id=user.id
     view=await service.order_view(session,order);view["qr_svg_url"]=f"/api/v1/shop/orders/{order.id}/qr.svg"

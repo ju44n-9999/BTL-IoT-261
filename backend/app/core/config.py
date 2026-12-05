@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2"
     ollama_timeout_seconds: float = 30.0
 
+    shop_advisor_model: str = "qwen3:0.6b"
+    shop_advisor_timeout_seconds: float = Field(default=25.0, ge=1, le=60)
+
     ai_service_url: str = "http://127.0.0.1:8100"
     ai_timeout_seconds: float = 5.0
     ai_auto_analyze: bool = True
