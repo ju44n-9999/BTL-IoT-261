@@ -1,4 +1,5 @@
 #include "control_bridge.h"
+#include "ap_config.h"
 #include "radio_protocol.h"
 #include <stdio.h>
 #include <assert.h>
@@ -19,7 +20,10 @@ static SemaphoreHandle_t mutex;
 static QueueHandle_t frames;
 static uint8_t peer[6];
 static bool configured;
-static int expected_channel=1;
+static uint8_t observed_peer[6];
+static bool observed;
+static int64_t last_received_ms;
+static int expected_channel=GATEWAY_AP_CHANNEL;
 static uint32_t tx_seq;
 typedef struct { uint8_t mac[6]; size_t length; char data[251]; } frame_t;
 typedef struct {
@@ -64,14 +68,36 @@ static void rx_worker(void *arg) {
         radio_reading_t reading;
         if(!radio_parse(frame.data,frame.length,&reading)) continue;
         xSemaphoreTake(mutex,portMAX_DELAY);
-        if(configured && !memcmp(peer,frame.mac,6)) {
+        const int64_t now = now_ms();
+        // USB telemetry can follow a live slave before the HTTP UI pairs it for commands.
+        if (!configured && (!observed || now - last_received_ms > FRESH_MS)) {
+            if (!observed || memcmp(observed_peer, frame.mac, sizeof(observed_peer))) {
+                memset(slots, 0, sizeof(slots));
+                memcpy(observed_peer, frame.mac, sizeof(observed_peer));
+            }
+            observed = true;
+        }
+        if (!memcmp(configured ? peer : observed_peer, frame.mac, sizeof(peer))) {
             slot_t *slot=&slots[reading.id-1];
-            slot->reading=reading; slot->seen=true; slot->received_ms=now_ms();
+            slot->reading=reading; slot->seen=true; slot->received_ms=now;
+            last_received_ms = now;
             if(slot->command==SENT && reading.command_seq==slot->command_seq && reading.servo==slot->requested_flag && slot->received_ms-slot->sent_ms<=ACK_MS)
                 slot->command=CONFIRMED;
         }
         xSemaphoreGive(mutex);
     }
+}
+bool control_bridge_snapshot(int distances_mm[3]) {
+    bool online = false;
+    xSemaphoreTake(mutex, portMAX_DELAY);
+    const int64_t now = now_ms();
+    for (int i = 0; i < 3; ++i) {
+        const bool fresh = slots[i].seen && now - slots[i].received_ms < FRESH_MS;
+        distances_mm[i] = fresh ? slots[i].reading.distance_mm : -1;
+        online = online || fresh;
+    }
+    xSemaphoreGive(mutex);
+    return online;
 }
 esp_err_t control_bridge_configure(const char *mac,int ch) {
     uint8_t new_peer[6];
@@ -151,7 +177,7 @@ void control_bridge_start(void) {
     ESP_ERROR_CHECK(esp_now_init());
     nvs_handle_t nvs;
     if(nvs_open("control",NVS_READONLY,&nvs)==ESP_OK) {
-        size_t size=6;uint8_t ch=1;
+        size_t size=6;uint8_t ch=GATEWAY_AP_CHANNEL;
         if(nvs_get_blob(nvs,"peer",peer,&size)==ESP_OK && size==6) {
             nvs_get_u8(nvs,"channel",&ch);expected_channel=ch;
             configured=install_peer(peer)==ESP_OK;

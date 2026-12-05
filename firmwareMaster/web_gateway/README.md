@@ -4,16 +4,17 @@
 > chuẩn bị dùng backend/database cloud](../../README.md). Build và thử
 > `/hardware` không yêu cầu cài PostgreSQL; dịch vụ cloud sẽ được cấp sau.
 
-Gateway dùng C, ESP-IDF/FreeRTOS, PlatformIO; board N16R8, flash 16 MB.
+Gateway dùng C và các task ESP-IDF/FreeRTOS trong firmware Arduino `yolo_uno`
+trên Master YoloUNO (flash 8 MB).
 Trình duyệt chạy chính frontend React/CSS/assets của repo này. MCU phục vụ
 bundle từ flash, không chạy React, không dùng CDN hay server ảnh bên ngoài.
 
 ## Hai board và cấu trúc
 
-- Gateway: project `firmware/web_gateway`, nhận HTTP và gửi lệnh ESP-NOW.
-- Controller: project `firmware`, môi trường `esp32-s3-devkitc1-n16r8`, gắn
-  3 servo SG90 và 3 cảm biến VL53L0X. Dùng platform 6.7.0 / Arduino 2.0.16
-  tương thích API LEDC hiện tại. Phải nạp lại cả hai board để dùng giao thức mới.
+- Master: project `firmwareMaster`, môi trường `yolo_uno`, phát Wi-Fi AP, phục vụ
+  HTTP, gửi lệnh ESP-NOW và chuyển telemetry qua USB.
+- Slave: project `firmwareSlave`, môi trường `esp32-s3-devkitc1-n16r8`, gắn
+  3 servo SG90 và 3 cảm biến VL53L0X.
 
 ```
 web_gateway/
@@ -32,6 +33,7 @@ web_gateway/
     radio_protocol.c
     CMakeLists.txt
   scripts/
+    arduino.py          # Tích hợp vào firmware yolo_uno
     prepare.py
     build_ui.py
   generated/web.bin
@@ -41,9 +43,9 @@ web_gateway/
   sdkconfig.defaults
 ```
 
-Header ở `inc/`, mã C ở `src/`. Project gateway không ghi đè entry point
-`firmware/src/main.cpp` của controller; mỗi board nạp một firmware riêng.
-Không có phân vùng OTA trong cấu hình gateway này.
+`firmwareMaster/src/main.cpp` khởi động Wi-Fi, radio và webserver. Web và USB
+cùng đọc telemetry từ một task ESP-NOW. Firmware ESP-IDF riêng vẫn có cấu hình
+`esp32s3` trong thư mục này cho board N16R8.
 
 ## Build và nạp
 
@@ -53,16 +55,16 @@ Từ thư mục gốc repo, trong terminal PlatformIO:
 cd frontend
 npm ci
 cd ..
-pio run -d firmware -e esp32-s3-devkitc1-n16r8
-pio run -d firmware/web_gateway
+pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8
+pio run -d firmwareMaster -e yolo_uno
 ```
 
 Chọn đúng COM của từng board khi nạp:
 
 ```powershell
-pio run -d firmware -e esp32-s3-devkitc1-n16r8 -t upload --upload-port COM_CONTROLLER
-pio run -d firmware/web_gateway -t upload --upload-port COM_GATEWAY
-pio device monitor -d firmware/web_gateway -p COM_GATEWAY -b 115200
+pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8 -t upload --upload-port COM_CONTROLLER
+pio run -d firmwareMaster -e yolo_uno -t upload --upload-port COM_GATEWAY
+pio device monitor -d firmwareMaster -e yolo_uno -p COM_GATEWAY -b 115200
 ```
 
 Thay `COM_CONTROLLER`, `COM_GATEWAY` bằng cổng thật. Nếu `pio` chưa có trên PATH,
@@ -77,16 +79,16 @@ frontend đã được cài. Chỉ các màn hình của mode firmware mới có
    **192.168.4.1**, kênh mặc định **1**. Đổi tại `inc/ap_config.h` rồi build/nạp
    lại. Mật khẩu AP ngẫu nhiên đã lưu từ phiên bản cũ không còn được dùng;
    không cần xóa NVS, cấu hình STA và MAC controller vẫn được giữ.
-   Mã cấu hình để mở khóa điều khiển là mã riêng, in trong Serial Monitor
-   gateway và đổi sau mỗi reboot; không phải mật khẩu kết nối Wi-Fi AP.
+   Gửi `web key` qua Serial Monitor của YoloUNO ở 115200 baud để lấy mã cấu hình.
+   Mã đổi sau mỗi lần khởi động.
 2. Kết nối Wi-Fi AP đó, mở `http://192.168.4.1/hardware` hoặc `/`. Nhập mã
    cấu hình, rồi nhập Local MAC in trong Serial Monitor của controller.
 3. Khai báo kênh của controller, mặc định 1. Hai board phải cùng kênh Wi-Fi.
-   Ô kênh trên web không đổi kênh controller từ xa. Gateway chỉ nhận dữ liệu
-   từ MAC đã cấu hình và gửi lệnh unicast tới board đó.
+   Ô kênh trên web không đổi kênh controller từ xa. Sau khi ghép MAC, gateway
+   theo dõi và gửi lệnh tới đúng board đó.
 4. `/wifi` dùng để lưu SSID, mật khẩu STA và địa chỉ backend vào NVS. AP vẫn
    hoạt động khi STA lỗi. STA dùng kênh của router: cần đặt router hoặc
-   `ESPNOW_WIFI_CHANNEL` của controller cùng kênh gateway. Kênh sai sẽ khóa nút.
+   `VENDING_ESPNOW_CHANNEL` của controller cùng kênh gateway. Kênh sai sẽ khóa nút.
 5. Khi dùng các tab quản lý backend, nhập origin LAN, ví dụ
    `http://192.168.1.100:8000`, không dùng localhost hoặc thêm `/api`.
    NVS lưu cấu hình qua reboot; backend phải truy cập được từ mạng STA.
@@ -139,12 +141,10 @@ không có phản hồi vị trí: ACK chỉ xác nhận xử lý lệnh đặt 
 ## Giao diện được lấy từ đâu?
 
 `frontend/src` chứa React/TypeScript, `frontend/public/assets` chứa ảnh PNG/SVG.
-Khi chạy `pio run -d firmware/web_gateway` (hoặc target upload), hook
-`scripts/prepare.py` gọi `scripts/build_ui.py`. Script chạy build Vite mode
-`firmware`, tạo HTML/CSS/JS trong `build-ui/`, nén và đóng gói thành
-`generated/web.bin` cùng manifest `inc/web_assets.h`. PlatformIO và CMake nhúng
-binary này vào `firmware.bin`. HTTP server C đọc từ flash và trả cho trình
-duyệt render. Không cần chạy máy tính/Vite hay `uploadfs` sau khi đã nạp.
+Khi chạy `pio run -d firmwareMaster -e yolo_uno` (hoặc target upload), hook
+`scripts/arduino.py` gọi `scripts/build_ui.py` ở mode `firmware`. Bundle và
+manifest được tạo dưới `firmwareMaster/.pio/build/yolo_uno/web_gateway_artifacts/`.
+Webserver đọc bundle đã nhúng trong flash và trả cho trình duyệt.
 
 Sửa UI ở `frontend/`, sau đó build và nạp lại gateway để cập nhật giao diện.
 Sửa `web_assets.h` hoặc `web.bin` bằng tay sẽ bị ghi đè trong lần build kế tiếp.

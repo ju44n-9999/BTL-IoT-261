@@ -2,8 +2,8 @@
 
 namespace vending_core {
 
-void SlotStateMachine::init(const SlotConfig& cfg) {
-  cfg_ = cfg;
+void SlotStateMachine::init(const SlotConfig &config) {
+  config_ = config;
   stock_ = 0;
   servoOpen_ = false;
   emptyTimerActive_ = false;
@@ -15,13 +15,13 @@ void SlotStateMachine::init(const SlotConfig& cfg) {
 bool SlotStateMachine::onLaserSample(LaserSampleStatus status,
                                      uint16_t distanceMm,
                                      uint32_t nowMs) {
-  if (status == LaserSampleStatus::Ok && distanceMm < cfg_.emptyThresholdMm) {
+  if (status == LaserSampleStatus::Ok && distanceMm < config_.emptyThresholdMm) {
     emptyTimerActive_ = false;
     if (presentCount_ < 255U) {
       ++presentCount_;
     }
     const uint8_t required =
-        (cfg_.presentDebounceSamples == 0U) ? 1U : cfg_.presentDebounceSamples;
+        (config_.presentDebounceSamples == 0U) ? 1U : config_.presentDebounceSamples;
     if (presentCount_ >= required && stock_ == 0U) {
       stock_ = 1U;
       return true;
@@ -29,14 +29,14 @@ bool SlotStateMachine::onLaserSample(LaserSampleStatus status,
     return false;
   }
 
-  if ((status == LaserSampleStatus::Ok && distanceMm >= cfg_.emptyThresholdMm) ||
+  if ((status == LaserSampleStatus::Ok && distanceMm >= config_.emptyThresholdMm) ||
       status == LaserSampleStatus::OutOfRange) {
     presentCount_ = 0;
     if (!emptyTimerActive_) {
       emptyTimerActive_ = true;
       emptySinceMs_ = nowMs;
     }
-    if ((nowMs - emptySinceMs_) >= cfg_.emptyHoldMs) {
+    if ((nowMs - emptySinceMs_) >= config_.emptyHoldMs) {
       if (stock_ != 0U) {
         stock_ = 0U;
         return true;
@@ -63,7 +63,7 @@ bool SlotStateMachine::setServoOpen(bool open, uint32_t nowMs) {
 }
 
 bool SlotStateMachine::tick(uint32_t nowMs) {
-  if (servoOpen_ && (nowMs - openedAtMs_) >= cfg_.servoAutoCloseMs) {
+  if (servoOpen_ && (nowMs - openedAtMs_) >= config_.servoAutoCloseMs) {
     servoOpen_ = false;
     return true;
   }

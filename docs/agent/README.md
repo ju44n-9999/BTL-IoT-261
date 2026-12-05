@@ -34,9 +34,22 @@ ESP32-S3 N16R8 slave (3 khay) ⇄ ESP-NOW ⇄ YoloUNO master
 | Firmware master | [`firmwareMaster/include/Config.h`](../../firmwareMaster/include/Config.h) có các `#define` cho baud rate, chu kỳ telemetry và khoảng cách demo. | Sao chép [`Secrets.h.example`](../../firmwareMaster/include/Secrets.h.example) thành `Secrets.h` cùng thư mục khi cần khai báo secrets dạng `#define`. Firmware hiện chưa cần secret. |
 | Gateway PC | [`gateway/config.py`](../../gateway/config.py) chứa cổng serial, cấu hình MQTT, tên thiết bị, ngưỡng hết hàng và timeout. | Sao chép [`secrets_local.py.example`](../../gateway/secrets_local.py.example) thành `secrets_local.py` cùng thư mục rồi điền `COREIOT_TOKEN`. |
 
-Git bỏ qua hai file secrets cục bộ. Token CoreIoT chỉ dùng trên PC. Gateway ưu tiên biến môi trường `COREIOT_TOKEN`, sau đó đến file cục bộ, cuối cùng hỏi qua prompt ẩn nếu chạy tương tác. Các cờ CLI ghi đè mặc định trong `gateway/config.py`. Nếu đã đặt `SERIAL_PORT`, có thể bỏ `--serial-port`.
+Git bỏ qua hai file secrets cục bộ. Token CoreIoT chỉ dùng trên PC. Gateway ưu tiên biến môi trường `COREIOT_TOKEN`, sau đó đến `gateway/.env` và `secrets_local.py`, cuối cùng hỏi qua prompt ẩn nếu chạy tương tác. Nếu đã đặt `SERIAL_PORT`, có thể bỏ `--serial-port`.
 
 Khi đổi baud rate, chỉnh cả header firmware và cấu hình gateway. Nếu dùng Serial Monitor, chỉnh thêm `monitor_speed` trong `firmwareMaster/platformio.ini`. Giữ timeout telemetry của gateway dài hơn chu kỳ phát của master.
+
+## Gửi telemetry tới hai broker
+
+Gateway đọc `gateway/.env` theo đường dẫn của chương trình. Biến môi trường ghi đè giá trị trong file và tham số CLI ghi đè cấu hình tương ứng. Đặt `BACKEND_MQTT_ENABLED=true` cùng địa chỉ, tài khoản broker và mã máy trong các biến `BACKEND_MQTT_*` và `BACKEND_MACHINE_ID`. Giá trị mặc định của `BACKEND_DEVICE_ID` là mã máy kèm hậu tố `-SENSOR`, giống thiết bị mẫu của backend.
+
+Đặt thêm `COREIOT_ENABLED=true` và khai báo token của CoreIoT để gửi đồng thời. Có thể bật hai đích cho một lần chạy từ thư mục gốc repo:
+
+```sh
+gateway/.venv/bin/python -m pip install -r gateway/requirements.txt
+gateway/.venv/bin/python gateway/gateway.py --serial-port /dev/ttyACM0 --backend-mqtt --coreiot
+```
+
+Backend nhận mẫu khoảng cách ba khay qua `vendoai/v1/<mã-máy>/sensor/telemetry` khi slave đang online. CoreIoT nhận telemetry và xử lý RPC `getStatus` theo giao thức Gateway API. Các lần chạy với file cấu hình chỉ bật một đích vẫn dùng cùng cổng USB.
 
 ## Chạy trên PC của nhóm
 

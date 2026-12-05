@@ -23,7 +23,7 @@ struct SlotConfig {
 
 class SlotStateMachine {
  public:
-  void init(const SlotConfig& cfg);
+  void init(const SlotConfig &config);
 
   // Feed a new VL53L0X reading; returns true if stockState() changed (0 <-> 1).
   bool onLaserSample(LaserSampleStatus status, uint16_t distanceMm, uint32_t nowMs);
@@ -35,16 +35,16 @@ class SlotStateMachine {
   // Non-blocking periodic tick; returns true if servo automatically closed after 3000 ms.
   bool tick(uint32_t nowMs);
 
-  uint8_t slotId() const { return cfg_.slotId; }
+  uint8_t slotId() const { return config_.slotId; }
   uint8_t stockState() const { return stock_; }
   uint8_t servoState() const { return servoOpen_ ? 1U : 0U; }
   bool isServoOpen() const { return servoOpen_; }
   int targetServoAngle() const {
-    return servoOpen_ ? cfg_.openAngleDeg : cfg_.closedAngleDeg;
+    return servoOpen_ ? config_.openAngleDeg : config_.closedAngleDeg;
   }
 
  private:
-  SlotConfig cfg_{};
+  SlotConfig config_{};
   uint8_t stock_ = 0;
   bool servoOpen_ = false;
   bool emptyTimerActive_ = false;

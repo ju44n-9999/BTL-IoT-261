@@ -15,7 +15,7 @@ struct TelemetryPacket {
   uint32_t seq = 0;
   uint8_t angleDeg = 180;
   uint32_t commandSeq = 0;
-  const char* sensorStatus = "NOT_READY";
+  const char *sensorStatus = "NOT_READY";
   int distanceMm = -1;
 };
 
@@ -40,19 +40,19 @@ enum class ParseStatus : uint8_t {
 
 // Serialize slot state and its latest distance (null if unavailable).
 // Returns number of bytes written (excluding '\0'), or 0 on buffer/range error.
-size_t encodeTelemetryJson(const TelemetryPacket& pkt,
-                           char* outBuf,
-                           size_t outBufSize);
+size_t encodeTelemetryJson(const TelemetryPacket &packet,
+                           char *output,
+                           size_t outputSize);
 
 // Parse incoming ESP-NOW JSON payload into CommandPacket.
 // Pure C++, zero heap allocation, safe on non-null-terminated byte buffers.
-ParseStatus parseCommandJson(const char* data,
+ParseStatus parseCommandJson(const char *data,
                              size_t len,
-                             CommandPacket& outCmd,
+                             CommandPacket &command,
                              uint8_t minSlotId = 1,
                              uint8_t maxSlotId = 3);
 
-const char* parseStatusToString(ParseStatus status);
+const char *parseStatusToString(ParseStatus status);
 
 class SeqDeduplicator {
  public:

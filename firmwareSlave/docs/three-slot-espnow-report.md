@@ -27,7 +27,7 @@ Mở rộng mã nguồn firmware từ bản kiểm thử đơn kênh sang hệ t
 
 ## 2. Cấu hình Phần cứng & Sơ đồ Chân (ESP32-S3-DevKitC-1 N16R8)
 
-Toàn bộ cấu hình chân được khai báo tập trung tại `include/board_config.h`, tuân thủ nghiêm ngặt vùng chân cấm của `ESP32-S3 N16R8` (tránh `GPIO 26–32` SPI Flash, `GPIO 35–37` Octal PSRAM, strapping pins `GPIO 0, 3, 45, 46`, USB `19/20`, UART0 `43/44` và RGB `48`):
+Toàn bộ cấu hình chân được khai báo tập trung tại `include/Config.h`, tuân thủ nghiêm ngặt vùng chân cấm của `ESP32-S3 N16R8` (tránh `GPIO 26–32` SPI Flash, `GPIO 35–37` Octal PSRAM, strapping pins `GPIO 0, 3, 45, 46`, USB `19/20`, UART0 `43/44` và RGB `48`):
 
 | Ngăn / Ngoại vi | Chức năng | GPIO ESP32-S3 | Kênh / Địa chỉ | Thông số hoạt động |
 |---|---|---|---|---|
@@ -49,7 +49,7 @@ Dự án áp dụng kiến trúc tách biên phần cứng (**HAL Separation**):
 | Đường dẫn File | Vai trò trong kiến trúc |
 |---|---|
 | `schemas/espnow_packet.json` | JSON Schema chuẩn hóa gói Telemetry gửi đi và gói Command nhận tới kèm ví dụ mẫu |
-| `include/board_config.h` | Hằng số cấu hình 3 ngăn, chân GPIO, LEDC, XSHUT, ngưỡng `200 mm`/3s, ESP-NOW kênh 1 & heartbeat 5 phút |
+| `include/Config.h` | Hằng số cấu hình 3 ngăn, chân GPIO, LEDC, XSHUT, ngưỡng `200 mm`/3s, ESP-NOW kênh 1 & heartbeat 5 phút |
 | `lib/vending_core/slot_logic.h/.cpp` | State machine thuần C++ `SlotStateMachine`: xử lý debounce cảm biến laser 3s và hẹn giờ tự đóng Servo 3s |
 | `lib/espnow_protocol/espnow_protocol.h/.cpp` | Bộ mã hóa `encodeTelemetryJson()` (`snprintf`) & bộ giải mã chặt chẽ `parseCommandJson()` + lọc trùng `SeqDeduplicator` |
 | `lib/serial_cmd/serial_cmd.h/.cpp` | Bộ phân tích lệnh CLI mở rộng (`status`, `open`, `close`, `servo`, `read`, `stream`, `tx`, `rx <json>`, `help`) |

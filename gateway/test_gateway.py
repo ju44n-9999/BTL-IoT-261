@@ -9,10 +9,74 @@ from unittest.mock import Mock, patch
 import serial
 
 from config import TELEMETRY_TIMEOUT_SECONDS
-from gateway import CONNECT_TOPIC, RPC_TOPIC, TELEMETRY_TOPIC, Gateway, read_demo_console
+from gateway import (
+    CONNECT_TOPIC,
+    RPC_TOPIC,
+    TELEMETRY_TOPIC,
+    BackendTelemetry,
+    Gateway,
+    parse_args,
+    read_demo_console,
+)
 
 
 class GatewayTest(unittest.TestCase):
+    def test_same_serial_sample_reaches_both_brokers_in_their_own_formats(self):
+        coreiot = Mock()
+        backend = Mock()
+        coreiot.publish.return_value = backend.publish.return_value = SimpleNamespace(rc=0)
+        gateway = Gateway(coreiot, "cloud-01", BackendTelemetry(backend, "VENDO_01", "VENDO_01-SENSOR"))
+        gateway.registered = True
+        sample = {"type": "telemetry", "slave_online": True, "demo": False, "distances_mm": [90, 151, None]}
+
+        gateway.handle_line(json.dumps(sample))
+
+        topic, payload = coreiot.publish.call_args.args
+        self.assertEqual(topic, TELEMETRY_TOPIC)
+        self.assertEqual(json.loads(payload)["cloud-01"][0]["values"]["tray1_distance_mm"], 90)
+        topic, payload = backend.publish.call_args.args
+        self.assertEqual(topic, "vendoai/v1/VENDO_01/sensor/telemetry")
+        self.assertEqual(json.loads(payload), {
+            "machine_id": "VENDO_01",
+            "device_id": "VENDO_01-SENSOR",
+            "telemetry_type": "distance",
+            "demo": False,
+            "distances_mm": [90, 151, None],
+        })
+
+        gateway.registered = False
+        coreiot.publish.reset_mock()
+        gateway.handle_line(json.dumps(sample))
+        coreiot.publish.assert_not_called()
+        self.assertEqual(backend.publish.call_count, 2)
+
+        backend.is_connected.return_value = False
+        gateway.registered = True
+        gateway.handle_line(json.dumps(sample))
+        coreiot.publish.assert_called_once()
+        self.assertEqual(backend.publish.call_count, 2)
+
+        backend.is_connected.return_value = True
+        gateway.mark_offline()
+        self.assertFalse(json.loads(coreiot.publish.call_args.args[1])["cloud-01"][0]["values"]["master_online"])
+        self.assertEqual(backend.publish.call_count, 2)
+
+    def test_flags_override_environment_and_enable_both_brokers(self):
+        _, args = parse_args({
+            "SERIAL_PORT": "COM16",
+            "BACKEND_MQTT_ENABLED": "true",
+            "BACKEND_MQTT_HOST": "192.168.2.167",
+            "BACKEND_MQTT_PORT": "11883",
+            "BACKEND_MACHINE_ID": "VENDO_01",
+            "COREIOT_ENABLED": "false",
+            "COREIOT_HOST": "app.coreiot.io",
+        }, ["--serial-port", "/dev/ttyACM0", "--coreiot"])
+        self.assertTrue(args.coreiot and args.backend_mqtt)
+        self.assertEqual(args.serial_port, "/dev/ttyACM0")
+        self.assertEqual((args.backend_host, args.backend_port), ("192.168.2.167", 11883))
+        self.assertEqual((args.host, args.mqtt_port), ("app.coreiot.io", 1883))
+        self.assertEqual(args.backend_device_id, "VENDO_01-SENSOR")
+
     @unittest.skipUnless(hasattr(os, "openpty"), "requires a Unix pseudo-terminal")
     def test_serial_telemetry_and_cloud_rpc(self):
         master, tty = os.openpty()

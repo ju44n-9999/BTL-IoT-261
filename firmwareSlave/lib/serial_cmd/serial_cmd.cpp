@@ -8,7 +8,7 @@ namespace serial_cmd {
 
 namespace {
 
-bool equalsIgnoreCase(const char* a, const char* b) {
+bool equalsIgnoreCase(const char *a, const char *b) {
   if (a == nullptr || b == nullptr) {
     return false;
   }
@@ -23,61 +23,61 @@ bool equalsIgnoreCase(const char* a, const char* b) {
   return *a == '\0' && *b == '\0';
 }
 
-bool parseIntRange(const char* token, int minVal, int maxVal, int& outVal) {
+bool parseIntRange(const char *token, int minValue, int maxValue, int &parsedValue) {
   if (token == nullptr || *token == '\0') {
     return false;
   }
-  char* endPtr = nullptr;
-  const long value = strtol(token, &endPtr, 10);
-  if (endPtr == token || *endPtr != '\0') {
+  char *end = nullptr;
+  const long value = strtol(token, &end, 10);
+  if (end == token || *end != '\0') {
     return false;
   }
-  if (value < static_cast<long>(minVal) || value > static_cast<long>(maxVal)) {
+  if (value < static_cast<long>(minValue) || value > static_cast<long>(maxValue)) {
     return false;
   }
-  outVal = static_cast<int>(value);
+  parsedValue = static_cast<int>(value);
   return true;
 }
 
 }  // namespace
 
-Command parseCommand(const char* line,
+Command parseCommand(const char *line,
                      int minAngle,
                      int maxAngle,
                      uint8_t maxSlotId) {
-  Command cmd;
+  Command command;
   if (line == nullptr) {
-    cmd.type = CommandType::Empty;
-    return cmd;
+    command.type = CommandType::Empty;
+    return command;
   }
 
-  char buf[128];
+  char buffer[128];
   size_t len = 0;
-  const char* p = line;
+  const char *p = line;
 
   while (*p != '\0' && isspace(static_cast<unsigned char>(*p))) {
     ++p;
   }
   while (*p != '\0') {
-    if (len >= sizeof(buf) - 1) {
-      cmd.type = CommandType::Invalid;
-      return cmd;
+    if (len >= sizeof(buffer) - 1) {
+      command.type = CommandType::Invalid;
+      return command;
     }
-    buf[len++] = *p++;
+    buffer[len++] = *p++;
   }
-  while (len > 0 && isspace(static_cast<unsigned char>(buf[len - 1]))) {
+  while (len > 0 && isspace(static_cast<unsigned char>(buffer[len - 1]))) {
     --len;
   }
-  buf[len] = '\0';
+  buffer[len] = '\0';
 
   if (len == 0) {
-    cmd.type = CommandType::Empty;
-    return cmd;
+    command.type = CommandType::Empty;
+    return command;
   }
 
   // Extract first token; keep pointer to untrimmed remainder for `rx <json>`
-  char* tok1 = buf;
-  char* rest = buf;
+  char *action = buffer;
+  char *rest = buffer;
   while (*rest != '\0' && !isspace(static_cast<unsigned char>(*rest))) {
     ++rest;
   }
@@ -89,22 +89,22 @@ Command parseCommand(const char* line,
   }
 
   // Special case: `rx <raw json payload>`
-  if (equalsIgnoreCase(tok1, "rx")) {
+  if (equalsIgnoreCase(action, "rx")) {
     const size_t jsonLen = strlen(rest);
-    if (jsonLen == 0 || jsonLen >= sizeof(cmd.jsonPayload)) {
-      cmd.type = CommandType::Invalid;
-      return cmd;
+    if (jsonLen == 0 || jsonLen >= sizeof(command.jsonPayload)) {
+      command.type = CommandType::Invalid;
+      return command;
     }
-    memcpy(cmd.jsonPayload, rest, jsonLen + 1);
-    cmd.type = CommandType::InjectRxJson;
-    return cmd;
+    memcpy(command.jsonPayload, rest, jsonLen + 1);
+    command.type = CommandType::InjectRxJson;
+    return command;
   }
 
-  // Split remaining text into up to tok2 and tok3
-  char* tok2 = (*rest != '\0') ? rest : nullptr;
-  char* tok3 = nullptr;
-  if (tok2 != nullptr) {
-    char* scan = tok2;
+  // Split the remaining text into up to two arguments.
+  char *first = (*rest != '\0') ? rest : nullptr;
+  char *second = nullptr;
+  if (first != nullptr) {
+    char *scan = first;
     while (*scan != '\0' && !isspace(static_cast<unsigned char>(*scan))) {
       ++scan;
     }
@@ -114,116 +114,116 @@ Command parseCommand(const char* line,
         ++scan;
       }
       if (*scan != '\0') {
-        tok3 = scan;
+        second = scan;
         while (*scan != '\0' && !isspace(static_cast<unsigned char>(*scan))) {
           ++scan;
         }
         if (*scan != '\0') {
-          cmd.type = CommandType::Invalid;
-          return cmd;
+          command.type = CommandType::Invalid;
+          return command;
         }
       }
     }
   }
 
   // Single-token commands
-  if (tok2 == nullptr) {
+  if (first == nullptr) {
     int angle = 0;
-    if (parseIntRange(tok1, minAngle, maxAngle, angle)) {
-      cmd.type = CommandType::SetServoAngle;
-      cmd.slotId = 1;
-      cmd.angleDeg = angle;
-      return cmd;
+    if (parseIntRange(action, minAngle, maxAngle, angle)) {
+      command.type = CommandType::SetServoAngle;
+      command.slotId = 1;
+      command.angleDeg = angle;
+      return command;
     }
-    if (equalsIgnoreCase(tok1, "status") || equalsIgnoreCase(tok1, "st")) {
-      cmd.type = CommandType::Status;
-      return cmd;
+    if (equalsIgnoreCase(action, "status") || equalsIgnoreCase(action, "st")) {
+      command.type = CommandType::Status;
+      return command;
     }
-    if (equalsIgnoreCase(tok1, "read") || equalsIgnoreCase(tok1, "r")) {
-      cmd.type = CommandType::ReadLaser;
-      cmd.slotId = 0;
-      return cmd;
+    if (equalsIgnoreCase(action, "read") || equalsIgnoreCase(action, "r")) {
+      command.type = CommandType::ReadLaser;
+      command.slotId = 0;
+      return command;
     }
-    if (equalsIgnoreCase(tok1, "tx")) {
-      cmd.type = CommandType::SendTelemetry;
-      cmd.slotId = 0;
-      return cmd;
+    if (equalsIgnoreCase(action, "tx")) {
+      command.type = CommandType::SendTelemetry;
+      command.slotId = 0;
+      return command;
     }
-    if (equalsIgnoreCase(tok1, "help") || equalsIgnoreCase(tok1, "?")) {
-      cmd.type = CommandType::Help;
-      return cmd;
+    if (equalsIgnoreCase(action, "help") || equalsIgnoreCase(action, "?")) {
+      command.type = CommandType::Help;
+      return command;
     }
-    cmd.type = CommandType::Invalid;
-    return cmd;
+    command.type = CommandType::Invalid;
+    return command;
   }
 
   // Two-token commands
-  if (tok3 == nullptr) {
+  if (second == nullptr) {
     int slot = 0;
-    if (equalsIgnoreCase(tok1, "open")) {
-      if (parseIntRange(tok2, 1, static_cast<int>(maxSlotId), slot)) {
-        cmd.type = CommandType::OpenSlot;
-        cmd.slotId = static_cast<uint8_t>(slot);
-        return cmd;
+    if (equalsIgnoreCase(action, "open")) {
+      if (parseIntRange(first, 1, static_cast<int>(maxSlotId), slot)) {
+        command.type = CommandType::OpenSlot;
+        command.slotId = static_cast<uint8_t>(slot);
+        return command;
       }
-    } else if (equalsIgnoreCase(tok1, "close")) {
-      if (parseIntRange(tok2, 1, static_cast<int>(maxSlotId), slot)) {
-        cmd.type = CommandType::CloseSlot;
-        cmd.slotId = static_cast<uint8_t>(slot);
-        return cmd;
+    } else if (equalsIgnoreCase(action, "close")) {
+      if (parseIntRange(first, 1, static_cast<int>(maxSlotId), slot)) {
+        command.type = CommandType::CloseSlot;
+        command.slotId = static_cast<uint8_t>(slot);
+        return command;
       }
-    } else if (equalsIgnoreCase(tok1, "read") || equalsIgnoreCase(tok1, "r")) {
-      if (parseIntRange(tok2, 1, static_cast<int>(maxSlotId), slot)) {
-        cmd.type = CommandType::ReadLaser;
-        cmd.slotId = static_cast<uint8_t>(slot);
-        return cmd;
+    } else if (equalsIgnoreCase(action, "read") || equalsIgnoreCase(action, "r")) {
+      if (parseIntRange(first, 1, static_cast<int>(maxSlotId), slot)) {
+        command.type = CommandType::ReadLaser;
+        command.slotId = static_cast<uint8_t>(slot);
+        return command;
       }
-    } else if (equalsIgnoreCase(tok1, "tx")) {
-      if (parseIntRange(tok2, 1, static_cast<int>(maxSlotId), slot)) {
-        cmd.type = CommandType::SendTelemetry;
-        cmd.slotId = static_cast<uint8_t>(slot);
-        return cmd;
+    } else if (equalsIgnoreCase(action, "tx")) {
+      if (parseIntRange(first, 1, static_cast<int>(maxSlotId), slot)) {
+        command.type = CommandType::SendTelemetry;
+        command.slotId = static_cast<uint8_t>(slot);
+        return command;
       }
-    } else if (equalsIgnoreCase(tok1, "servo") || equalsIgnoreCase(tok1, "s")) {
+    } else if (equalsIgnoreCase(action, "servo") || equalsIgnoreCase(action, "s")) {
       int angle = 0;
-      if (parseIntRange(tok2, minAngle, maxAngle, angle)) {
-        cmd.type = CommandType::SetServoAngle;
-        cmd.slotId = 1;
-        cmd.angleDeg = angle;
-        return cmd;
+      if (parseIntRange(first, minAngle, maxAngle, angle)) {
+        command.type = CommandType::SetServoAngle;
+        command.slotId = 1;
+        command.angleDeg = angle;
+        return command;
       }
-    } else if (equalsIgnoreCase(tok1, "stream")) {
-      if (equalsIgnoreCase(tok2, "on") || equalsIgnoreCase(tok2, "1")) {
-        cmd.type = CommandType::SetStream;
-        cmd.streamEnabled = true;
-        return cmd;
+    } else if (equalsIgnoreCase(action, "stream")) {
+      if (equalsIgnoreCase(first, "on") || equalsIgnoreCase(first, "1")) {
+        command.type = CommandType::SetStream;
+        command.streamEnabled = true;
+        return command;
       }
-      if (equalsIgnoreCase(tok2, "off") || equalsIgnoreCase(tok2, "0")) {
-        cmd.type = CommandType::SetStream;
-        cmd.streamEnabled = false;
-        return cmd;
+      if (equalsIgnoreCase(first, "off") || equalsIgnoreCase(first, "0")) {
+        command.type = CommandType::SetStream;
+        command.streamEnabled = false;
+        return command;
       }
     }
 
-    cmd.type = CommandType::Invalid;
-    return cmd;
+    command.type = CommandType::Invalid;
+    return command;
   }
 
   // Three-token command: `servo <slot 1..3> <angle 0..180>`
-  if (equalsIgnoreCase(tok1, "servo") || equalsIgnoreCase(tok1, "s")) {
+  if (equalsIgnoreCase(action, "servo") || equalsIgnoreCase(action, "s")) {
     int slot = 0;
     int angle = 0;
-    if (parseIntRange(tok2, 1, static_cast<int>(maxSlotId), slot) &&
-        parseIntRange(tok3, minAngle, maxAngle, angle)) {
-      cmd.type = CommandType::SetServoAngle;
-      cmd.slotId = static_cast<uint8_t>(slot);
-      cmd.angleDeg = angle;
-      return cmd;
+    if (parseIntRange(first, 1, static_cast<int>(maxSlotId), slot) &&
+        parseIntRange(second, minAngle, maxAngle, angle)) {
+      command.type = CommandType::SetServoAngle;
+      command.slotId = static_cast<uint8_t>(slot);
+      command.angleDeg = angle;
+      return command;
     }
   }
 
-  cmd.type = CommandType::Invalid;
-  return cmd;
+  command.type = CommandType::Invalid;
+  return command;
 }
 
 }  // namespace serial_cmd

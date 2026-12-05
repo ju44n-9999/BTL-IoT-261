@@ -3,26 +3,22 @@
 #include "Config.h"
 
 #if !VENDING_DEMO
-#include <WiFi.h>
-#include <esp_now.h>
-#include <esp_wifi.h>
-#include <freertos/queue.h>
+extern "C" {
+#include "control_bridge.h"
+#include "network.h"
+#include "server.h"
+}
 #endif
 
 const int trayCount = 3;
-const int invalidDistance = -1;
-
 #if VENDING_DEMO
+const int invalidDistance = -1;
 const bool demoMode = true;
 const int demoDistancesMm[trayCount] = {
   VENDING_DEMO_TRAY_1_MM, VENDING_DEMO_TRAY_2_MM, VENDING_DEMO_TRAY_3_MM
 };
 bool slaveOnline = true;
 int distancesMm[trayCount];
-#else
-const bool demoMode = false;
-bool slaveOnline = false;
-int distancesMm[trayCount] = {invalidDistance, invalidDistance, invalidDistance};
 #endif
 
 char commandLine[256];
@@ -30,88 +26,12 @@ size_t commandLength = 0;
 bool discardCommand = false;
 unsigned long lastTelemetryMs = 0;
 
-#if !VENDING_DEMO
-namespace {
-
-struct RadioFrame {
-  uint8_t sender[6];
-  char json[ESP_NOW_MAX_DATA_LEN + 1];
-};
-
-QueueHandle_t radioQueue = nullptr;
-uint8_t slaveMac[6] = {};
-uint32_t lastSlaveSeenMs = 0;
-uint32_t lastTraySeenMs[trayCount] = {};
-
-void onReceive(const esp_now_recv_info_t *info, const uint8_t *data, int len) {
-  if (!info || !data || len <= 0 || len > ESP_NOW_MAX_DATA_LEN ||
-      memchr(data, '\0', len)) {
-    return;
-  }
-  RadioFrame frame;
-  memcpy(frame.sender, info->src_addr, sizeof(frame.sender));
-  memcpy(frame.json, data, len);
-  frame.json[len] = '\0';
-  xQueueSend(radioQueue, &frame, 0);
-}
-
-bool beginRadio() {
-  radioQueue = xQueueCreate(8, sizeof(RadioFrame));
-  if (!radioQueue || !WiFi.mode(WIFI_STA)) {
-    return false;
-  }
-  WiFi.setAutoReconnect(false);
-  WiFi.disconnect();
-  return esp_wifi_set_channel(VENDING_ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE) == ESP_OK &&
-         esp_now_init() == ESP_OK &&
-         esp_now_register_recv_cb(onReceive) == ESP_OK;
-}
-
-void readRadio() {
-  if (!radioQueue) {
-    return;
-  }
-  const uint32_t now = millis();
-  if (now - lastSlaveSeenMs >= VENDING_SLAVE_TIMEOUT_MS) {
-    slaveOnline = false;
-  }
-  for (int i = 0; i < trayCount; ++i) {
-    if (now - lastTraySeenMs[i] >= VENDING_SLAVE_TIMEOUT_MS) {
-      distancesMm[i] = invalidDistance;
-    }
-  }
-
-  RadioFrame frame;
-  while (xQueueReceive(radioQueue, &frame, 0) == pdTRUE) {
-    if (slaveOnline && memcmp(frame.sender, slaveMac, sizeof(slaveMac)) != 0) {
-      continue;
-    }
-    cJSON *packet = cJSON_ParseWithOpts(frame.json, nullptr, true);
-    const cJSON *id = cJSON_GetObjectItemCaseSensitive(packet, "id");
-    const cJSON *distance = cJSON_GetObjectItemCaseSensitive(packet, "distance_mm");
-    const bool validId = cJSON_IsNumber(id) && id->valueint >= 1 &&
-                         id->valueint <= trayCount && id->valuedouble == id->valueint;
-    const bool validDistance = cJSON_IsNumber(distance) && distance->valueint >= 0 &&
-                               distance->valueint <= 8189 &&
-                               distance->valuedouble == distance->valueint;
-    if (validId && (validDistance || cJSON_IsNull(distance))) {
-      if (!slaveOnline) {
-        memcpy(slaveMac, frame.sender, sizeof(slaveMac));
-      }
-      const int index = id->valueint - 1;
-      distancesMm[index] = validDistance ? distance->valueint : invalidDistance;
-      lastTraySeenMs[index] = now;
-      lastSlaveSeenMs = now;
-      slaveOnline = true;
-    }
-    cJSON_Delete(packet);
-  }
-}
-
-}  // namespace
-#endif
-
 void addStatus(cJSON *message) {
+#if !VENDING_DEMO
+  const bool demoMode = false;
+  int distancesMm[trayCount];
+  const bool slaveOnline = control_bridge_snapshot(distancesMm);
+#endif
   cJSON_AddBoolToObject(message, "slave_online", slaveOnline);
   cJSON_AddBoolToObject(message, "demo", demoMode);
   cJSON *distances = cJSON_AddArrayToObject(message, "distances_mm");
@@ -219,6 +139,16 @@ void handleDemoCommand(char *text) {
 }
 
 void handleCommand() {
+#if !VENDING_DEMO
+  if (strcmp(commandLine, "web key") == 0 || strcmp(commandLine, "web key\r") == 0) {
+    cJSON *message = cJSON_CreateObject();
+    cJSON_AddStringToObject(message, "type", "web_setup");
+    cJSON_AddStringToObject(message, "url", "http://192.168.4.1/hardware");
+    cJSON_AddStringToObject(message, "setup_key", network_setup_key());
+    sendMessage(message);
+    return;
+  }
+#endif
   if (strncmp(commandLine, "demo ", 5) == 0) {
     handleDemoCommand(commandLine + 5);
     return;
@@ -272,17 +202,14 @@ void setup() {
 #if VENDING_DEMO
   resetDemo();
 #else
-  if (!beginRadio()) {
-    Serial.println("{\"type\":\"radio_error\",\"error\":\"espnow_init_failed\"}");
-  }
+  network_start();
+  control_bridge_start();
+  server_start();
 #endif
   lastTelemetryMs = millis() - VENDING_TELEMETRY_INTERVAL_MS;
 }
 
 void loop() {
-#if !VENDING_DEMO
-  readRadio();
-#endif
   readCommands();
   unsigned long now = millis();
   if (Serial && now - lastTelemetryMs >= VENDING_TELEMETRY_INTERVAL_MS) {

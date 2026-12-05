@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -29,6 +29,10 @@ class SensorTelemetry(MqttModel):
     current_stock: int | None = None
     inventory_authoritative: bool = False
     image_ref: str | None = None
+    demo: bool | None = None
+    distances_mm: list[Annotated[int, Field(ge=0, lt=8190)] | None] | None = Field(
+        default=None, min_length=3, max_length=3
+    )
 
 
 class ControlStatus(MqttModel):

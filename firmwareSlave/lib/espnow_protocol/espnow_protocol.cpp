@@ -11,47 +11,47 @@ bool isJsonSpace(char c) {
   return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
-void skipSpaces(const char* s, size_t len, size_t& pos) {
+void skipSpaces(const char *s, size_t len, size_t &pos) {
   while (pos < len && isJsonSpace(s[pos])) {
     ++pos;
   }
 }
 
-bool parseQuotedKey(const char* s,
+bool parseQuotedKey(const char *s,
                     size_t len,
-                    size_t& pos,
-                    char* keyOut,
+                    size_t &pos,
+                    char *keyOut,
                     size_t keyOutSize) {
   if (pos >= len || s[pos] != '"') {
     return false;
   }
   ++pos;  // skip opening '"'
 
-  size_t kLen = 0;
+  size_t keyLength = 0;
   while (pos < len && s[pos] != '"') {
     const char c = s[pos];
     if (c == '\\' || static_cast<unsigned char>(c) < 0x20U) {
       return false;
     }
-    if (kLen + 1 >= keyOutSize) {
+    if (keyLength + 1 >= keyOutSize) {
       return false;
     }
-    keyOut[kLen++] = c;
+    keyOut[keyLength++] = c;
     ++pos;
   }
   if (pos >= len || s[pos] != '"') {
     return false;
   }
   ++pos;  // skip closing '"'
-  keyOut[kLen] = '\0';
-  return kLen > 0;
+  keyOut[keyLength] = '\0';
+  return keyLength > 0;
 }
 
-bool parseUint32Value(const char* s,
+bool parseUint32Value(const char *s,
                       size_t len,
-                      size_t& pos,
-                      uint32_t& valueOut,
-                      bool& overflowOut) {
+                      size_t &pos,
+                      uint32_t &valueOut,
+                      bool &overflowOut) {
   overflowOut = false;
   if (pos >= len || s[pos] < '0' || s[pos] > '9') {
     return false;
@@ -67,10 +67,10 @@ bool parseUint32Value(const char* s,
     return true;
   }
 
-  uint64_t acc = 0;
+  uint64_t accumulated = 0;
   while (pos < len && s[pos] >= '0' && s[pos] <= '9') {
-    acc = acc * 10ULL + static_cast<uint64_t>(s[pos] - '0');
-    if (acc > 0xFFFFFFFFULL) {
+    accumulated = accumulated * 10ULL + static_cast<uint64_t>(s[pos] - '0');
+    if (accumulated > 0xFFFFFFFFULL) {
       overflowOut = true;
       return false;
     }
@@ -80,54 +80,54 @@ bool parseUint32Value(const char* s,
   if (pos == start) {
     return false;
   }
-  valueOut = static_cast<uint32_t>(acc);
+  valueOut = static_cast<uint32_t>(accumulated);
   return true;
 }
 
 }  // namespace
 
-size_t encodeTelemetryJson(const TelemetryPacket& pkt,
-                           char* outBuf,
-                           size_t outBufSize) {
-  if (outBuf == nullptr || outBufSize == 0 || pkt.id == 0 || pkt.stock > 1U ||
-      pkt.servo > 1U || pkt.angleDeg > 180U || pkt.sensorStatus == nullptr ||
-      pkt.distanceMm < -1 || pkt.distanceMm > 8189) {
+size_t encodeTelemetryJson(const TelemetryPacket &packet,
+                           char *output,
+                           size_t outputSize) {
+  if (output == nullptr || outputSize == 0 || packet.id == 0 || packet.stock > 1U ||
+      packet.servo > 1U || packet.angleDeg > 180U || packet.sensorStatus == nullptr ||
+      packet.distanceMm < -1 || packet.distanceMm > 8189) {
     return 0;
   }
 
   char distance[5] = "null";
-  if (pkt.distanceMm >= 0) {
-    snprintf(distance, sizeof(distance), "%d", pkt.distanceMm);
+  if (packet.distanceMm >= 0) {
+    snprintf(distance, sizeof(distance), "%d", packet.distanceMm);
   }
-  const int written = snprintf(outBuf,
-                               outBufSize,
+  const int written = snprintf(output,
+                               outputSize,
                                "{\"id\":%u,\"stock\":%u,\"servo\":%u,\"seq\":%lu,"
                                "\"angle_deg\":%u,\"command_seq\":%lu,"
                                "\"sensor_status\":\"%s\",\"distance_mm\":%s}",
-                               static_cast<unsigned int>(pkt.id),
-                               static_cast<unsigned int>(pkt.stock),
-                               static_cast<unsigned int>(pkt.servo),
-                               static_cast<unsigned long>(pkt.seq),
-                               static_cast<unsigned int>(pkt.angleDeg),
-                               static_cast<unsigned long>(pkt.commandSeq),
-                               pkt.sensorStatus,
+                               static_cast<unsigned int>(packet.id),
+                               static_cast<unsigned int>(packet.stock),
+                               static_cast<unsigned int>(packet.servo),
+                               static_cast<unsigned long>(packet.seq),
+                               static_cast<unsigned int>(packet.angleDeg),
+                               static_cast<unsigned long>(packet.commandSeq),
+                               packet.sensorStatus,
                                distance);
   if (written <= 0) {
     return 0;
   }
   const size_t len = static_cast<size_t>(written);
-  if (len >= outBufSize || len > MAX_ESPNOW_JSON_LEN) {
+  if (len >= outputSize || len > MAX_ESPNOW_JSON_LEN) {
     return 0;
   }
   return len;
 }
 
-ParseStatus parseCommandJson(const char* data,
+ParseStatus parseCommandJson(const char *data,
                              size_t len,
-                             CommandPacket& outCmd,
+                             CommandPacket &command,
                              uint8_t minSlotId,
                              uint8_t maxSlotId) {
-  outCmd = CommandPacket{};
+  command = CommandPacket{};
   if (data == nullptr || len == 0) {
     return ParseStatus::NullOrEmpty;
   }
@@ -184,9 +184,9 @@ ParseStatus parseCommandJson(const char* data,
     ++pos;  // skip ':'
 
     skipSpaces(data, len, pos);
-    uint32_t val = 0;
+    uint32_t value = 0;
     bool overflow = false;
-    if (!parseUint32Value(data, len, pos, val, overflow)) {
+    if (!parseUint32Value(data, len, pos, value, overflow)) {
       return overflow ? ParseStatus::OutOfRangeValue
                       : ParseStatus::MalformedJson;
     }
@@ -195,37 +195,37 @@ ParseStatus parseCommandJson(const char* data,
       if (hasId) {
         return ParseStatus::DuplicateKey;
       }
-      if (val < static_cast<uint32_t>(minSlotId) ||
-          val > static_cast<uint32_t>(maxSlotId)) {
+      if (value < static_cast<uint32_t>(minSlotId) ||
+          value > static_cast<uint32_t>(maxSlotId)) {
         return ParseStatus::OutOfRangeValue;
       }
       hasId = true;
-      outCmd.id = static_cast<uint8_t>(val);
+      command.id = static_cast<uint8_t>(value);
     } else if (strcmp(key, "servo") == 0) {
       if (hasServo) {
         return ParseStatus::DuplicateKey;
       }
-      if (val > 1U) {
+      if (value > 1U) {
         return ParseStatus::OutOfRangeValue;
       }
       hasServo = true;
-      outCmd.servo = static_cast<uint8_t>(val);
+      command.servo = static_cast<uint8_t>(value);
     } else if (strcmp(key, "seq") == 0) {
       if (hasSeq) {
         return ParseStatus::DuplicateKey;
       }
       hasSeq = true;
-      outCmd.seq = val;
+      command.seq = value;
     } else if (strcmp(key, "stock") == 0) {
       if (hasStock) {
         return ParseStatus::DuplicateKey;
       }
-      if (val > 1U) {
+      if (value > 1U) {
         return ParseStatus::OutOfRangeValue;
       }
       hasStock = true;
-      outCmd.hasStock = true;
-      outCmd.stock = static_cast<uint8_t>(val);
+      command.hasStock = true;
+      command.stock = static_cast<uint8_t>(value);
     } else {
       return ParseStatus::UnknownKey;
     }
@@ -256,7 +256,7 @@ ParseStatus parseCommandJson(const char* data,
   return ParseStatus::Ok;
 }
 
-const char* parseStatusToString(ParseStatus status) {
+const char *parseStatusToString(ParseStatus status) {
   switch (status) {
     case ParseStatus::Ok:
       return "OK";
