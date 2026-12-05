@@ -193,7 +193,7 @@ export function Payments() {
 
   const hasActiveOrder = (order?.machine_id === machine && activeStatuses.includes(order.status)) || orders?.items.some((item) => activeStatuses.includes(item.status));
   return <div className="page payments-page">
-    <div className="callout">{t("Chế độ thử nghiệm: không sử dụng tiền thật. Khoản chuyển hợp lệ sẽ gửi yêu cầu xuất hàng tới máy đã chọn.")}</div>
+    <div className="callout">{t("Thanh toán thử nghiệm · Không dùng tiền thật. Máy chỉ xuất hàng sau khi thanh toán được xác nhận.")}</div>
     {error ? <div className="alert-box" role="alert"><strong>{t("Chưa thể hoàn tất")}</strong><p>{t(error)}</p></div> : null}
     <section className="payment-layout">
       <article className="panel payment-create">

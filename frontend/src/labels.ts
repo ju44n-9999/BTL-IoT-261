@@ -32,9 +32,13 @@ export function alertStatus(status: string): string {
   return labels[status] || status;
 }
 
+export function deviceName(device: { device_type: string; device_code: string }): string {
+  return deviceType(device.device_type);
+}
+
 export function deviceType(value: string): string {
-  if (value === "SENSOR_NODE") return t("Cảm biến");
-  if (value === "CONTROL_NODE") return t("Điều khiển");
+  if (value === "SENSOR_NODE") return t("Bộ cảm biến ESP32-S3");
+  if (value === "CONTROL_NODE") return t("Bộ điều khiển ESP32-S3");
   return value;
 }
 

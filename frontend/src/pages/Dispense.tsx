@@ -10,10 +10,10 @@ export function DispensePage() {
   const { user } = useAuth();
   const toast = useToast();
   const [machines, setMachines] = useState<Machine[]>([]);
-  const [machine, setMachine] = useState("VENDO_01");
+  const [machine, setMachine] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [slot, setSlot] = useState("A01");
+  const [slot, setSlot] = useState("");
   const [history, setHistory] = useState<Dispense[]>([]);
   const [total, setTotal] = useState(0);
   const [confirm, setConfirm] = useState(false);
@@ -23,8 +23,11 @@ export function DispensePage() {
   const allowed = canOperate(user?.role);
 
   async function load(code = machine) {
-    const [machinePage, rows, productPage, past] = await Promise.all([
-      api<Page<Machine>>("/api/v1/machines"),
+    const machinePage = await api<Page<Machine>>("/api/v1/machines");
+    code = code || machinePage.items[0]?.machine_code || "";
+    setMachines(machinePage.items);
+    if (!code) { setMachine(""); setSlots([]); setHistory([]); setTotal(0); return; }
+    const [rows, productPage, past] = await Promise.all([
       api<Slot[]>(`/api/v1/machines/${code}/slots`),
       api<Page<Product>>("/api/v1/products?page_size=100"),
       api<Page<Dispense>>(`/api/v1/dispense/history?machine_id=${code}&page_size=20`),
@@ -70,7 +73,7 @@ export function DispensePage() {
         <article className="kpi purple"><div><span>{t("Tổng giao dịch")}</span><strong>{total}</strong><small className="kpi-scope">{t("Toàn bộ lịch sử của máy đã chọn")}</small></div></article>
         <article className="kpi green"><div><span>{t("Thành công")}</span><strong>{success}</strong><small className="kpi-scope">{history.length} {t("giao dịch gần nhất")}</small></div></article>
         <article className="kpi orange"><div><span>{t("Thất bại hoặc hết thời gian chờ")}</span><strong>{failed}</strong><small className="kpi-scope">{history.length} {t("giao dịch gần nhất")}</small></div></article>
-        <article className="kpi blue"><div><span>{t("Tỷ lệ thành công")}</span><strong>{history.length ? Math.round((success / history.length) * 100) : 0}%</strong><small className="kpi-scope">{history.length} {t("giao dịch gần nhất")}</small></div></article>
+        <article className="kpi blue"><div><span>{t("Tỷ lệ thành công")}</span><strong>{history.length ? Math.round((success / history.length) * 100) : "—"}{history.length ? "%" : ""}</strong><small className="kpi-scope">{history.length} {t("giao dịch gần nhất")}</small></div></article>
       </section>
       {!allowed ? <div className="callout">{t("Bạn đang có quyền xem. Liên hệ quản trị viên nếu cần xuất hàng.")}</div> : null}
       <section className="split">

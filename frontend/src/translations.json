@@ -425,5 +425,12 @@
   "Không phát hiện sản phẩm": "No product detected",
   "Góc điều khiển servo": "Servo target angle",
   "Nguồn dữ liệu": "Data source",
-  "Dữ liệu mô phỏng": "Simulated data"
+  "Dữ liệu mô phỏng": "Simulated data",
+  "Quản lý máy bán hàng": "Vending management",
+  "Đã kết nối hệ thống": "Connected to the system",
+  "Chưa kết nối được hệ thống. Hãy kiểm tra kết nối trong phần Wi-Fi.": "Cannot reach the system. Check the connection in Wi-Fi settings.",
+  "Bộ cảm biến ESP32-S3": "ESP32-S3 sensor unit",
+  "Bộ điều khiển ESP32-S3": "ESP32-S3 control unit",
+  "Chưa có dữ liệu đo thực tế.": "No measured data yet.",
+  "Thanh toán thử nghiệm · Không dùng tiền thật. Máy chỉ xuất hàng sau khi thanh toán được xác nhận.": "Test payments · No real money. The machine dispenses only after payment is confirmed."
 }

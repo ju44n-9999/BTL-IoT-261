@@ -2,6 +2,7 @@ import { getLocale, t, useLanguage } from "../i18n";
 
 export function TelemetryReadings({ payload }: { payload: Record<string, unknown> }) {
   useLanguage();
+  if (payload.demo === true || payload.mock === true || payload.simulated === true) return <p className="empty">{t("Chưa có dữ liệu đo thực tế.")}</p>;
   const readings: { label: string; value: string }[] = [];
   const number = new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 2 });
   if (typeof payload.door_open === "boolean") {
@@ -12,7 +13,6 @@ export function TelemetryReadings({ payload }: { payload: Record<string, unknown
   if (typeof payload.sensor_status === "string" && payload.sensor_status !== "OK") readings.push({ label: t("Cảm biến"), value: t(({ OFFLINE: "Mất kết nối", TIMEOUT: "Cảm biến không phản hồi", OUT_OF_RANGE: "Ngoài phạm vi đo", NOT_READY: "Cảm biến chưa sẵn sàng" } as Record<string, string>)[payload.sensor_status] || "—") });
   if (payload.sensor_online !== false && typeof payload.stock === "number") readings.push({ label: t("Phát hiện sản phẩm"), value: payload.stock === 1 ? t("Có sản phẩm") : t("Không phát hiện sản phẩm") });
   if (typeof payload.angle_deg === "number") readings.push({ label: t("Góc điều khiển servo"), value: `${payload.angle_deg}°` });
-  if (payload.demo === true) readings.push({ label: t("Nguồn dữ liệu"), value: t("Dữ liệu mô phỏng") });
   if (Array.isArray(payload.distances_mm)) payload.distances_mm.forEach((value, i) => {
     if (typeof value === "number" && Number.isFinite(value)) readings.push({ label: `A${String(i + 1).padStart(2, "0")}`, value: `${number.format(value)} mm` });
   });

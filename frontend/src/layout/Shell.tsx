@@ -81,7 +81,7 @@ export function Shell() {
           <span className="brand-mark"><Icon name="mark" size={20} /></span>
           <span>
             <strong>VendoAI</strong>
-            <small>Gateway</small>
+            <small>{t("Quản lý máy bán hàng")}</small>
           </span>
         </div>
         <nav>
@@ -96,9 +96,9 @@ export function Shell() {
         <div className="sidebar-foot">
           <div className={`gateway-pill ${online ? "online" : ""}`}>
             <i />
-            {online ? t("Hệ thống sẵn sàng") : t("Kết nối hệ thống bị gián đoạn")}
+            {online ? t("Đã kết nối hệ thống") : t("Kết nối hệ thống bị gián đoạn")}
           </div>
-          <div className="version">v1.0.0</div>
+
         </div>
       </aside>
       <div className="workspace">
@@ -138,7 +138,7 @@ export function Shell() {
               </button>
               {profile ? (
                 <div className="menu">
-                  {deviceUI && <button type="button" onClick={() => { setProfile(false); navigate("/hardware"); }}>{t("Điều khiển thiết bị")}</button>}
+
                   {deviceUI && <button type="button" onClick={() => { setProfile(false); navigate("/wifi"); }}>{t("Kết nối Wi-Fi")}</button>}
                   <button type="button" onClick={() => { logout(); navigate("/login"); }}>{t("Thoát")}</button>
                 </div>

@@ -107,3 +107,5 @@ API: `GET /api/v1/shop/advisor/health`, `POST /api/v1/shop/advisor`. Body gồm 
 Web YoloUNO dùng cùng component tư vấn React. Model chạy trên PC gateway, không chạy trên ESP32. Script Arduino theo dõi hash của blob UI để thay đổi frontend được đưa thật vào firmware.bin. Cần nạp lại firmware để nhận UI mới trên board.
 
 Model và structured outputs: [Qwen3 0.6B](https://ollama.com/library/qwen3:0.6b), [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+
+Khởi tạo sử dụng thực tế mặc định đặt `SEED_DEMO=false`: chỉ tạo tài khoản và định danh máy/thiết bị, không tạo sản phẩm, tồn kho, vị trí hoặc phiên bản giả. Thêm sản phẩm và cấu hình ngăn theo máy thực tế trước khi sử dụng. Không đổi mã `VENDO_01`/mã node nếu chưa đồng bộ cấu hình gateway và firmware.

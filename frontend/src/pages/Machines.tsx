@@ -4,7 +4,7 @@ import { api, type Device, type Dispense, type Machine, type MachineStatus, type
 import { MachineArt } from "../components/visuals";
 import { TelemetryReadings } from "../components/TelemetryReadings";
 import { canOperate, useAuth } from "../auth";
-import { deviceType, connectionLabel, machineStatus, dispenseStatus, when } from "../labels";
+import { deviceName, deviceType, connectionLabel, machineStatus, dispenseStatus, when } from "../labels";
 import { useToast } from "../ui";
 
 const tabs = ["Tổng quan", "Thiết bị", "Dữ liệu máy", "Giao dịch", "Bảo trì", "Phiên bản phần mềm"] as const;
@@ -86,7 +86,7 @@ export function Machines() {
               <button key={item.id} className="machine-tile" type="button" onClick={() => load(item.machine_code).catch((err: unknown) => setError(err instanceof Error ? err.message : t("Lỗi")))}>
                 <MachineArt />
                 <div className="machine-copy">
-                  <strong className="machine-code">{item.machine_code}</strong>
+                  <strong className="machine-code">{item.name || item.machine_code}</strong><small>{item.machine_code}</small>
                   <span className="machine-location">{item.location_label || t("Chưa gắn vị trí")}</span>
                   <small>{t("Phiên bản")}: {item.firmware_version || t("Chưa có thông tin phiên bản")}</small>
                   <small>{t("Cập nhật")}: {when(item.last_seen_at)}</small>
@@ -98,7 +98,7 @@ export function Machines() {
           {visible.length === 0 ? <p className="empty">{t("Không tìm thấy máy phù hợp. Hãy thử đổi từ khóa hoặc bộ lọc.")}</p> : null}
         </article>
         <article className="panel">
-          <h2>{selected?.machine.machine_code || t("Chi tiết")}</h2>
+          <h2>{selected?.machine.name || selected?.machine.machine_code || t("Chi tiết")}</h2>
           <div className="tabs">
             {tabs.map((name) => <button key={name} className={tab === name ? "active" : ""} type="button" onClick={() => setTab(name)}>{t(name)}</button>)}
           </div>
@@ -115,7 +115,7 @@ export function Machines() {
               {(selected?.devices || []).map((device: Device) => (
                 <li key={device.id}>
                   <span className="event-icon" />
-                  <div><strong>{device.device_code}</strong><small>{deviceType(device.device_type)} · {connectionLabel(device.connection_type)}</small></div>
+                  <div><strong>{deviceName(device)}</strong><small>{device.device_code}</small><small>{deviceType(device.device_type)} · {connectionLabel(device.connection_type)}</small></div>
                   <span className={`badge ${device.status === "ONLINE" ? "ok" : "danger"}`}>{machineStatus(device.status)}</span>
                 </li>
               ))}
@@ -148,7 +148,7 @@ export function Machines() {
           {tab === "Phiên bản phần mềm" ? (
             <div className="facts">
               <div><span>{t("Máy")}</span><strong>{selected?.machine.firmware_version || t("Chưa báo")}</strong></div>
-              {(selected?.devices || []).map((device) => <div key={device.id}><span>{device.device_code}</span><strong>{device.firmware_version || t("Chưa báo")}</strong></div>)}
+              {(selected?.devices || []).map((device) => <div key={device.id}><span>{deviceName(device)}</span><strong>{device.firmware_version || t("Chưa báo")}</strong></div>)}
             </div>
           ) : null}
         </article>

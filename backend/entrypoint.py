@@ -8,10 +8,9 @@ from app.core.migrate_cli import upgrade
 
 def main() -> None:
     upgrade()
-    if os.getenv("SEED_DEMO", "false").lower() == "true":
-        from app.services.seed import seed_demo
+    from app.services.seed import seed_demo
 
-        asyncio.run(seed_demo())
+    asyncio.run(seed_demo(include_demo=os.getenv("SEED_DEMO", "false").lower() == "true"))
     import uvicorn
 
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000)

@@ -44,7 +44,7 @@ export function Login() {
           <label className="field"><span>{t("Mật khẩu")}</span><input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" required /></label>
           {error ? <p className="form-error">{t(error)}</p> : null}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? t("Đang kiểm tra") : t("Đăng nhập")}</button>
-          {deviceUI && <Link className="btn" to="/hardware">{t("Điều khiển thiết bị")}</Link>}
+
           {deviceUI && <Link className="btn" to="/wifi">{t("Kết nối Wi-Fi")}</Link>}
         </form>
       </section>

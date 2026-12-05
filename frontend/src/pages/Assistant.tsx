@@ -2,7 +2,7 @@ import { t, useLanguage, getLocale } from "../i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { clock, readableAssistantAnswer, when } from "../labels";
-import { api, type ChatReply, type ChatSessionDetail, type ChatSessionSummary } from "../api";
+import { api, type ChatReply, type ChatSessionDetail, type ChatSessionSummary, type Machine, type Page } from "../api";
 import { canOperate, useAuth } from "../auth";
 import { Modal, useToast } from "../ui";
 
@@ -24,6 +24,8 @@ export function Assistant() {
   const { language } = useLanguage();
   const { user } = useAuth();
   const toast = useToast();
+  const [machineCode, setMachineCode] = useState("");
+  useEffect(() => { api<Page<Machine>>("/api/v1/machines?page_size=100").then(p => setMachineCode(p.items[0]?.machine_code || "")).catch(() => undefined); }, []);
   const [message, setMessage] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -183,7 +185,7 @@ export function Assistant() {
       }
       const reply = await api<ChatReply>("/api/v1/assistant/chat", {
         method: "POST",
-        body: JSON.stringify({ message: text, machine_id: "VENDO_01", session_id: sessionId, language }),
+        body: JSON.stringify({ message: text, machine_id: machineCode || undefined, session_id: sessionId, language }),
       });
       setTurns((current) => [...current, { role: "assistant", content: readableAssistantAnswer(reply.answer), at: nowLabel(), status: reply.ollama_status }]);
       // A previous chat response does not describe the model's current state.

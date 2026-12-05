@@ -6,7 +6,7 @@ from app.core.security import hash_password, hash_secret
 from app.models import Device, Machine, Product, Slot, User
 
 
-async def seed_demo(session: AsyncSession | None = None) -> None:
+async def seed_demo(session: AsyncSession | None = None, *, include_demo: bool = True) -> None:
     owns_session = session is None
     if session is None:
         from app.core.database import get_sessionmaker
@@ -15,14 +15,14 @@ async def seed_demo(session: AsyncSession | None = None) -> None:
         session = maker()
     assert session is not None
     try:
-        await _seed(session)
+        await _seed(session, include_demo=include_demo)
         await session.commit()
     finally:
         if owns_session:
             await session.close()
 
 
-async def _seed(session: AsyncSession) -> None:
+async def _seed(session: AsyncSession, *, include_demo: bool = True) -> None:
     settings = get_settings()
     await _user(session, settings.admin_username, settings.admin_email, settings.admin_password, "ADMIN")
 
@@ -32,11 +32,11 @@ async def _seed(session: AsyncSession) -> None:
     if machine is None:
         machine = Machine(
             machine_code="VENDO_01",
-            name="Lab vending machine",
-            location_label="Lab 101",
-            status="ONLINE",
+            name="VendoAI 01",
+            location_label="",
+            status="ONLINE" if include_demo else "OFFLINE",
             maintenance_mode=False,
-            firmware_version="1.0.0",
+            firmware_version="1.0.0" if include_demo else None,
         )
         session.add(machine)
         await session.flush()
@@ -47,6 +47,7 @@ async def _seed(session: AsyncSession) -> None:
         "VENDO_01-SENSOR",
         "SENSOR_NODE",
         hash_secret(settings.device_token_sensor),
+        include_demo=include_demo,
     )
     await _device(
         session,
@@ -54,7 +55,11 @@ async def _seed(session: AsyncSession) -> None:
         "VENDO_01-CONTROL",
         "CONTROL_NODE",
         hash_secret(settings.device_token_control),
+        include_demo=include_demo,
     )
+
+    if not include_demo:
+        return
 
     water = await _product(session, "WATER", "Water", "500 ml water", 10)
     coffee = await _product(session, "COFFEE", "Coffee", "Instant coffee", 15)
@@ -71,7 +76,7 @@ async def _user(session: AsyncSession, username: str, email: str, password: str,
         await session.flush()
 
 
-async def _device(session: AsyncSession, machine: Machine, code: str, device_type: str, token_hash: str) -> None:
+async def _device(session: AsyncSession, machine: Machine, code: str, device_type: str, token_hash: str, *, include_demo: bool = False) -> None:
     existing = await session.scalar(select(Device).where(Device.device_code == code))
     if existing is None:
         session.add(
@@ -80,7 +85,7 @@ async def _device(session: AsyncSession, machine: Machine, code: str, device_typ
                 device_code=code,
                 device_type=device_type,
                 connection_type="MQTT",
-                firmware_version="1.0.0",
+                firmware_version="1.0.0" if include_demo else None,
                 auth_token_hash=token_hash,
                 status="OFFLINE",
             )

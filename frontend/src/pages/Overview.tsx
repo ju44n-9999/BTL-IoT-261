@@ -29,7 +29,7 @@ function eventFromSocket(raw: string): LiveEvent | null {
     const slot = typeof body.data?.slot_code === "string" ? `${t(" · Ngăn ")}${body.data.slot_code}` : "";
     return {
       id: `${name}-${body.emitted_at || raw}`,
-      title: titles[name] || name,
+      title: titles[name] || t("Cập nhật từ máy"),
       detail: `${body.machine_id || ""}${slot}`,
       time: clock(body.emitted_at),
       tone: name.includes("fail") || name.includes("offline") ? "danger" : name.includes("alert") ? "warn" : "ok",
@@ -72,7 +72,7 @@ export function Overview() {
         start.setHours(0, 0, 0, 0);
         setHistory(dispensePage.items.filter((item) => new Date(item.requested_at).getTime() >= start.getTime()));
         const buckets = Array.from({ length: 24 }, () => 0);
-        telemetryPage.items.forEach((item) => {
+        telemetryPage.items.filter(item => item.payload.demo !== true && item.payload.mock !== true && item.payload.simulated !== true).forEach((item) => {
           const ageHours = Math.floor((Date.now() - new Date(item.received_at).getTime()) / 3600000);
           if (ageHours >= 0 && ageHours < 24) buckets[23 - ageHours] += 1;
         });
@@ -136,7 +136,7 @@ export function Overview() {
             <div className="machine-hero">
               <MachineArt />
               <div>
-                <div className="machine-id">{machine.machine_code}</div>
+                <div className="machine-id">{machine.name || machine.machine_code}</div>
                 <div className="status-line"><i className={`dot ${machine.status === "ONLINE" ? "" : "danger"}`} />{machineStatus(machine.status)}</div>
                 <div className="status-line">{machine.location_label || t("Chưa gắn vị trí")}</div>
                 <div className="status-line">{machine.firmware_version || t("Chưa có thông tin phiên bản")} {t("· cập nhật")}{" "}{when(machine.last_seen_at)}</div>

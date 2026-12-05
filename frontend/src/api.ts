@@ -76,7 +76,7 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   if (!response.ok) {
     const code = body?.error?.code || "HTTP_ERROR";
     const messages: Record<string, string> = {
-      BACKEND_UNAVAILABLE: "Chưa kết nối được backend. Kiểm tra Wi-Fi và địa chỉ backend trong phần Kết nối Wi-Fi.",
+      BACKEND_UNAVAILABLE: "Chưa kết nối được hệ thống. Hãy kiểm tra kết nối trong phần Wi-Fi.",
       GATEWAY_BUSY: "Thiết bị đang xử lý yêu cầu khác. Vui lòng thử lại sau.",
       PAYMENT_SANDBOX_DISABLED: "Thanh toán mô phỏng chưa được bật.",
       CHAT_SESSION_NOT_FOUND: "Cuộc trò chuyện này không còn trong lịch sử.",
