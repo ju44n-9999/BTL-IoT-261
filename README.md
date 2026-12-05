@@ -8,7 +8,6 @@ Chạy từ thư mục gốc repo, cài Node.js/npm và PlatformIO trước:
 
 ```powershell
 npm --prefix frontend ci
-python firmwareMaster/web_gateway/scripts/provisioning_key.py
 pio run -d firmwareMaster -e yolo_uno
 pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8
 ```
@@ -30,7 +29,6 @@ Project ESP-IDF `firmwareMaster/web_gateway/platformio.ini` là lựa chọn ri�
 
 ```powershell
 Copy-Item .env.example .env
-python firmwareMaster/web_gateway/scripts/provisioning_key.py
 docker compose up -d --build backend web ai-service
 ```
 
@@ -41,7 +39,7 @@ Chỉ copy `.env` lần đầu, không ghi đè cấu hình đang dùng. Nếu �
 - Admin: `admin / admin123`
 - Customer: `customer / customer123`
 
-Chỉ có ADMIN và CUSTOMER. Admin quản trị, cấu hình Wi-Fi; customer đăng nhập vào `/shop` để mua hàng và xem đơn của mình. Các tài khoản operator/viewer cũ được vô hiệu hóa, lịch sử tham chiếu vẫn giữ lại. Các mật khẩu trên là mặc định cho môi trường đồ án, chỉnh được trong `.env`.
+Chỉ có ADMIN và CUSTOMER. Admin quản trị; mọi người đều có thể cấu hình Wi-Fi trực tiếp tại thiết bị, không cần đăng nhập. Customer đăng nhập vào `/shop` để mua hàng và xem đơn của mình. Các tài khoản operator/viewer cũ được vô hiệu hóa, lịch sử tham chiếu vẫn giữ lại. Các mật khẩu trên là mặc định cho môi trường đồ án, chỉnh được trong `.env`.
 
 ## Gateway USB và máy thành viên
 
@@ -59,11 +57,11 @@ Sửa SERIAL_PORT và BACKEND_MQTT_HOST trong `gateway/.env`. Máy chạy backen
 
 Kết nối AP `VendoAI-Gateway`, mật khẩu `VendoAI123`, mở http://192.168.4.1. Web dùng cùng source React và asset với bản trên PC.
 
-Chỉ tài khoản admin backend được cấp cấu hình STA. Lần đầu chưa có mạng: lấy mã phiên từ `/wifi`, mở web backend bằng tài khoản admin để cấp file cấu hình được ký, rồi nhập file trở lại thiết bị. Không cần nhập MAC hoặc setup key Serial. Khi đã online, admin thao tác trực tiếp trên web firmware. AP vẫn được giữ để khôi phục.
+Kết nối AP `VendoAI-Gateway` (mật khẩu `VendoAI123`), mở `http://192.168.4.1/wifi`, nhập SSID, mật khẩu và địa chỉ máy chủ (ví dụ `http://192.168.2.167:8080`), rồi chọn Lưu và kết nối Wi-Fi. Không cần tài khoản, mã phiên, file ký hoặc khóa provisioning. ADMIN, CUSTOMER và người chưa đăng nhập đều cấu hình được. Thiết bị lưu NVS, tự nối lại mạng đã lưu sau reboot và luôn giữ AP để cấu hình lại. Các chức năng quản trị, điều khiển và mua hàng vẫn kiểm tra quyền qua backend.
 
 ESP32 cần truy cập được backend bằng IP LAN, không dùng localhost. Nếu cần mở backend HTTP cho ESP32, đổi bind `127.0.0.1:8000:8000` sang bind LAN phù hợp và cho phép cổng 8000 qua firewall trong mạng tin cậy. ESP-NOW mặc định kênh 1; khi master kết nối router, slave phải dùng cùng kênh router.
 
-Chi tiết và key provisioning local: [firmwareMaster/web_gateway](firmwareMaster/web_gateway/README.md). Không commit `.env`, `Secrets.h`, `secrets_local.py` hay `provisioning_secret.h`.
+Chi tiết webserver và Wi-Fi: [firmwareMaster/web_gateway](firmwareMaster/web_gateway/README.md). Không commit `.env`, `Secrets.h`, `secrets_local.py` hay `provisioning_secret.h`.
 
 ## Mua hàng và thanh toán
 
@@ -128,3 +126,9 @@ Nếu Windows chặn điện thoại, chạy PowerShell **Administrator** (thay 
 ```powershell
 New-NetFirewallRule -DisplayName "VendoAI sandbox phone (Wi-Fi LAN)" -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 192.168.2.167 -LocalPort 8080 -RemoteAddress 192.168.2.0/24 -InterfaceAlias "Wi-Fi" -Profile Any
 ```
+
+### Gán sản phẩm vào ngăn và nhập hàng
+
+Admin tạo sản phẩm trong **Sản phẩm**, mở **Tồn kho**, chọn máy và **Thêm ngăn hàng** hoặc **Cấu hình ngăn**. Nhập đúng mã ngăn thực tế, chọn sản phẩm, sức chứa, số lượng đã kiểm đếm và ngưỡng cảnh báo rồi lưu. Mở **Tổng quan**, chọn đúng máy để xem sản phẩm và tồn kho. Lần bổ sung tiếp theo dùng **Nhập hàng** để cộng thêm số lượng. Khi đổi sản phẩm, số cũ không tự chuyển sang mặt hàng mới; phải lấy hàng cũ và kiểm đếm lại.
+
+Backend chặn đổi cấu hình khi ngăn đang có đơn/phiên xuất chưa giải quyết, kiểm tra sức chứa và từ chối ghi đè nếu tồn kho đã thay đổi kể từ lúc mở form. Kết quả xuất `SUCCESS` trừ một đơn vị ở đúng ngăn, cờ `stock_decremented` chống trừ lặp; xác nhận thanh toán hoặc ACK lệnh chưa làm giảm tồn. Chức năng này cần firmware/gateway gửi kết quả thật về backend.

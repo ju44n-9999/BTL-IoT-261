@@ -432,5 +432,12 @@
   "Bộ cảm biến ESP32-S3": "ESP32-S3 sensor unit",
   "Bộ điều khiển ESP32-S3": "ESP32-S3 control unit",
   "Chưa có dữ liệu đo thực tế.": "No measured data yet.",
-  "Thanh toán thử nghiệm · Không dùng tiền thật. Máy chỉ xuất hàng sau khi thanh toán được xác nhận.": "Test payments · No real money. The machine dispenses only after payment is confirmed."
+  "Thanh toán thử nghiệm · Không dùng tiền thật. Máy chỉ xuất hàng sau khi thanh toán được xác nhận.": "Test payments · No real money. The machine dispenses only after payment is confirmed.",
+  "Sau khi thêm sản phẩm, gán vào ngăn tại mục Tồn kho để hiển thị trên Tổng quan.": "After adding a product, assign it to a slot in Inventory to display it on Overview.",
+  "Mở Tồn kho": "Open Inventory",
+  "Ngăn đang có đơn hoặc lần xuất hàng chưa hoàn tất. Hãy xử lý xong trước khi đổi cấu hình.": "This slot has a pending order or unresolved dispensing. Resolve it before changing configuration.",
+  "Số lượng đã thay đổi. Đóng biểu mẫu, tải lại tồn kho rồi cấu hình lại.": "Stock changed. Close the form, reload inventory and configure again.",
+  "Gán sản phẩm vào ngăn trước khi nhập hàng.": "Assign a product to the slot before restocking.",
+  "Cần nhập lại số lượng thực tế khi đổi sản phẩm.": "Enter the counted stock when changing the product.",
+  "Chọn máy hiển thị": "Select machine to display"
 }

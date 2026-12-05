@@ -13,12 +13,6 @@
 #include "server.h"
 #include "control_bridge.h"
 #include "web_assets.h"
-#include "mbedtls/md.h"
-#if __has_include("provisioning_secret.h")
-#include "provisioning_secret.h"
-#else
-#define PROVISIONING_SECRET ""
-#endif
 
 extern const unsigned char web_start[] asm("_binary_web_bin_start");
 static SemaphoreHandle_t proxy_slots;
@@ -69,29 +63,18 @@ static esp_err_t challenge(httpd_req_t *req) {
     return httpd_resp_send(req,body,HTTPD_RESP_USE_STRLEN);
 }
 static esp_err_t settings(httpd_req_t *req) {
-    if(req->method==HTTP_GET) {
-        if(!setup_authorized(req))return json_error(req,"403 Forbidden","ADMIN_REQUIRED");
-    } else {
-        char *raw=read_body(req,4096); if(!raw)return json_error(req,"400 Bad Request","INVALID_CONFIG");
-        cJSON *envelope=cJSON_Parse(raw);free(raw);
-        const cJSON *payload=cJSON_GetObjectItemCaseSensitive(envelope,"payload"),*signature=cJSON_GetObjectItemCaseSensitive(envelope,"signature");
-        unsigned char digest[32];char expected[65]={0};bool valid=false;
-        if(strlen(PROVISIONING_SECRET)>=32 && cJSON_IsString(payload)&&cJSON_IsString(signature)&&strlen(signature->valuestring)==64) {
-            const mbedtls_md_info_t *md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-            if(mbedtls_md_hmac(md,(const unsigned char*)PROVISIONING_SECRET,strlen(PROVISIONING_SECRET),(const unsigned char*)payload->valuestring,strlen(payload->valuestring),digest)==0) {
-                for(int i=0;i<32;i++)snprintf(expected+i*2,3,"%02x",digest[i]);
-                unsigned char diff=0;for(int i=0;i<64;i++)diff|=expected[i]^signature->valuestring[i];valid=diff==0;
-            }
-        }
-        cJSON *j=valid?cJSON_Parse(payload->valuestring):NULL;
-        const cJSON *nonce=cJSON_GetObjectItemCaseSensitive(j,"nonce"),*role=cJSON_GetObjectItemCaseSensitive(j,"role");
-        const cJSON *ssid=cJSON_GetObjectItemCaseSensitive(j,"ssid"),*password=cJSON_GetObjectItemCaseSensitive(j,"password"),*backend=cJSON_GetObjectItemCaseSensitive(j,"backend_url");
-        valid=valid && cJSON_IsString(nonce)&&!strcmp(nonce->valuestring,network_setup_key())&&cJSON_IsString(role)&&!strcmp(role->valuestring,"ADMIN")&&cJSON_IsString(ssid)&&cJSON_IsString(password)&&cJSON_IsString(backend);
-        esp_err_t err=valid?network_save(ssid->valuestring,password->valuestring,backend->valuestring):ESP_ERR_INVALID_ARG;
-        cJSON_Delete(j);cJSON_Delete(envelope);
-        if(!valid)return json_error(req,"403 Forbidden","ADMIN_SIGNATURE_INVALID");
-        if(err!=ESP_OK)return json_error(req,"400 Bad Request","INVALID_CONFIG");
-        network_rotate_setup_key();
+    /* Wi-Fi setup is local and available before login, to every role. */
+    if(req->method==HTTP_POST) {
+        char *raw=read_body(req,1024);
+        if(!raw)return json_error(req,"400 Bad Request","INVALID_CONFIG");
+        cJSON *config=cJSON_Parse(raw);free(raw);
+        const cJSON *ssid=cJSON_GetObjectItemCaseSensitive(config,"ssid");
+        const cJSON *password=cJSON_GetObjectItemCaseSensitive(config,"password");
+        const cJSON *backend=cJSON_GetObjectItemCaseSensitive(config,"backend_url");
+        bool valid=cJSON_IsObject(config)&&cJSON_IsString(ssid)&&cJSON_IsString(password)&&cJSON_IsString(backend);
+        esp_err_t saved=valid?network_save(ssid->valuestring,password->valuestring,backend->valuestring):ESP_ERR_INVALID_ARG;
+        cJSON_Delete(config);
+        if(saved!=ESP_OK)return json_error(req,"400 Bad Request","INVALID_CONFIG");
     }
     cJSON *j=network_status();char *body=cJSON_PrintUnformatted(j);cJSON_Delete(j);
     if(!body)return ESP_ERR_NO_MEM;

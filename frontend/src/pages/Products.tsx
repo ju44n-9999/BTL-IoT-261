@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { t, useLanguage, getLocale } from "../i18n";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type Page, type Product } from "../api";
@@ -78,6 +79,7 @@ export function Products() {
     <div className="page">
       {error ? <div className="alert-box"><strong>{t("Lỗi")}</strong><p>{t(error)}</p></div> : null}
       <section className="panel products-panel">
+        <p>{t("Sau khi thêm sản phẩm, gán vào ngăn tại mục Tồn kho để hiển thị trên Tổng quan.")} <Link to="/inventory">{t("Mở Tồn kho")}</Link></p>
         {!admin ? <p className="permission-hint">{t("Bạn có thể xem danh mục. Chỉ quản trị viên được thêm hoặc sửa sản phẩm.")}</p> : null}
         <div className="toolbar products-toolbar">
           <h2>{visible.length} {language === "en" && visible.length === 1 ? "product" : t("sản phẩm")}</h2>

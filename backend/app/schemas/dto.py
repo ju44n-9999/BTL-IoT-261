@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class OrmModel(BaseModel):
@@ -147,12 +147,21 @@ class SlotIn(BaseModel):
 
 
 class SlotPatch(BaseModel):
+    expected_product_id: uuid.UUID | None = None
+    expected_current_stock: int | None = Field(default=None, ge=0, le=1000)
     product_id: uuid.UUID | None = None
     capacity: int | None = Field(default=None, gt=0, le=1000)
     current_stock: int | None = Field(default=None, ge=0, le=1000)
     low_stock_threshold: int | None = Field(default=None, ge=0, le=1000)
     is_enabled: bool | None = None
     locked: bool | None = None
+
+    @model_validator(mode="after")
+    def non_null_patch_values(self):
+        for field in ("capacity","current_stock","low_stock_threshold","is_enabled","locked"):
+            if field in self.model_fields_set and getattr(self,field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class SlotOut(OrmModel):

@@ -1,12 +1,12 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
-from app.models import Machine, Product, Slot
-from app.repositories.store import get_machine
+from app.models import Machine, Product, Slot, PurchaseOrder, DispenseTransaction
+from app.repositories.store import get_machine, maybe_for_update
 from app.services.alert_service import cooldown, ensure_alert
 from app.services.audit_service import write_audit
 from app.services.events import emit
@@ -24,16 +24,40 @@ async def list_slots(session: AsyncSession, machine_ref: str) -> tuple[Machine, 
     return machine, list(rows)
 
 
-async def create_slot(session: AsyncSession, machine_ref: str, data: dict) -> Slot:
+async def lock_slot(session: AsyncSession, slot_id):
+    slot = await session.get(Slot, slot_id)
+    if slot is None:
+        raise AppError("SLOT_NOT_FOUND", "Slot not found", 404)
+    await session.scalar(maybe_for_update(session, select(Machine).where(Machine.id == slot.machine_id)))
+    return await session.scalar(maybe_for_update(session, select(Slot).where(Slot.id == slot_id)).execution_options(populate_existing=True))
+
+async def valid_configuration(session, product_id, capacity, stock, threshold):
+    if capacity <= 0 or stock < 0 or stock > capacity or threshold < 0 or threshold > capacity:
+        raise AppError("INVALID_STOCK", "Stock and threshold must fit slot capacity", 400)
+    if product_id is None:
+        if stock:
+            raise AppError("SLOT_PRODUCT_REQUIRED", "Assign a product before entering stock", 409)
+    else:
+        product = await session.get(Product, product_id)
+        if product is None or not product.is_active:
+            raise AppError("PRODUCT_NOT_FOUND", "Active product not found", 404)
+
+async def ensure_configurable(session, slot):
+    pending = await session.scalar(select(PurchaseOrder.id).where(PurchaseOrder.slot_id == slot.id, or_(
+        and_(PurchaseOrder.status == "WAITING_PAYMENT", PurchaseOrder.expires_at > utcnow()),
+        PurchaseOrder.status.in_(["PAID", "DISPENSING", "REVIEW_REQUIRED"]))).limit(1))
+    moving = await session.scalar(select(DispenseTransaction.id).where(DispenseTransaction.slot_id == slot.id,
+        DispenseTransaction.status.in_(["PENDING", "DISPATCHED", "IN_PROGRESS", "TIMEOUT", "UNKNOWN"])).limit(1))
+    if pending or moving:
+        raise AppError("SLOT_CONFIGURATION_BUSY", "Resolve pending orders and dispensing before changing slot configuration", 409)
+
+
+async def create_slot(session: AsyncSession, machine_ref: str, data: dict, actor: str = "admin", actor_user_id=None) -> Slot:
     machine = await get_machine(session, machine_ref)
     if machine is None:
         raise AppError("MACHINE_NOT_FOUND", "Machine not found", 404)
-    if data["current_stock"] > data["capacity"]:
-        raise AppError("INVALID_STOCK", "Stock cannot exceed capacity", 400)
-    if data.get("product_id"):
-        product = await session.get(Product, data["product_id"])
-        if product is None:
-            raise AppError("PRODUCT_NOT_FOUND", "Product not found", 404)
+    await session.scalar(maybe_for_update(session, select(Machine).where(Machine.id == machine.id)))
+    await valid_configuration(session, data.get("product_id"), data["capacity"], data["current_stock"], data["low_stock_threshold"])
     slot = Slot(
         machine_id=machine.id,
         slot_code=data["slot_code"],
@@ -49,19 +73,27 @@ async def create_slot(session: AsyncSession, machine_ref: str, data: dict) -> Sl
         await session.flush()
     except IntegrityError as exc:
         raise AppError("SLOT_EXISTS", "Slot code already exists on this machine", 409) from exc
+    await write_audit(session, actor_label=actor, actor_user_id=actor_user_id, action="SLOT_CREATED", entity_type="slot", entity_id=str(slot.id), detail={"slot_code":slot.slot_code,"product_id":str(slot.product_id) if slot.product_id else None,"current_stock":slot.current_stock})
+    emit(machine.machine_code, "inventory.updated", {"slot_code":slot.slot_code,"current_stock":slot.current_stock})
     return slot
 
 
 async def update_slot(session: AsyncSession, slot_id: uuid.UUID, changes: dict, actor: str, actor_user_id=None) -> Slot:
-    slot = await session.get(Slot, slot_id)
-    if slot is None:
-        raise AppError("SLOT_NOT_FOUND", "Slot not found", 404)
+    slot = await lock_slot(session, slot_id)
+    await ensure_configurable(session, slot)
+    if "expected_product_id" in changes and changes.pop("expected_product_id") != slot.product_id:
+        raise AppError("SLOT_STOCK_CHANGED", "Assigned product changed; reload before saving", 409)
+    expected = changes.pop("expected_current_stock", None)
+    if expected is not None and expected != slot.current_stock:
+        raise AppError("SLOT_STOCK_CHANGED", "Stock changed; reload before saving", 409)
+    previous = {"product_id": str(slot.product_id) if slot.product_id else None, "current_stock":slot.current_stock}
+    product_id = changes.get("product_id", slot.product_id)
+    if product_id != slot.product_id and "current_stock" not in changes:
+        raise AppError("SLOT_RECOUNT_REQUIRED", "Enter the actual stock when changing products", 409)
+    await valid_configuration(session, product_id, changes.get("capacity") or slot.capacity,
+        changes.get("current_stock", slot.current_stock), changes.get("low_stock_threshold", slot.low_stock_threshold))
     if "product_id" in changes:
-        if changes["product_id"] is not None:
-            product = await session.get(Product, changes["product_id"])
-            if product is None:
-                raise AppError("PRODUCT_NOT_FOUND", "Product not found", 404)
-        slot.product_id = changes["product_id"]
+        slot.product_id = product_id
     for field in ("capacity", "low_stock_threshold", "is_enabled", "locked", "current_stock"):
         if field in changes and changes[field] is not None:
             setattr(slot, field, changes[field])
@@ -76,7 +108,7 @@ async def update_slot(session: AsyncSession, slot_id: uuid.UUID, changes: dict, 
         action="SLOT_UPDATED",
         entity_type="slot",
         entity_id=str(slot.id),
-        detail={"slot_code": slot.slot_code, "current_stock": slot.current_stock, "locked": slot.locked},
+        detail={"slot_code": slot.slot_code, "product_id":str(slot.product_id) if slot.product_id else None, "current_stock": slot.current_stock, "locked": slot.locked, "previous":previous},
     )
     if machine is not None:
         emit(machine.machine_code, "inventory.updated", {"slot_code": slot.slot_code, "current_stock": slot.current_stock})
@@ -86,9 +118,12 @@ async def update_slot(session: AsyncSession, slot_id: uuid.UUID, changes: dict, 
 async def restock(session: AsyncSession, slot_id: uuid.UUID, quantity: int, actor: str, actor_user_id=None) -> Slot:
     if quantity <= 0:
         raise AppError("INVALID_STOCK", "Restock quantity must be positive", 400)
-    slot = await session.get(Slot, slot_id)
-    if slot is None:
-        raise AppError("SLOT_NOT_FOUND", "Slot not found", 404)
+    slot = await lock_slot(session, slot_id)
+    if slot.product_id is None:
+        raise AppError("SLOT_PRODUCT_REQUIRED", "Assign a product before restocking", 409)
+    product = await session.get(Product, slot.product_id)
+    if product is None or not product.is_active:
+        raise AppError("PRODUCT_NOT_FOUND", "Active product not found", 404)
     updated = slot.current_stock + quantity
     if updated > slot.capacity:
         raise AppError("INVALID_STOCK", "Restock would exceed slot capacity", 400)

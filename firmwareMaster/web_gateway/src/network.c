@@ -134,5 +134,5 @@ void network_start(void) {
     esp_sntp_config_t time_config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     ESP_ERROR_CHECK(esp_netif_sntp_init(&time_config));
     ESP_LOGI("setup", "AP: %s | Wi-Fi password: %s", ap_name, ap_password);
-    ESP_LOGI("setup", "Open http://192.168.4.1/wifi for admin-authorized setup");
+    ESP_LOGI("setup", "Open http://192.168.4.1/wifi to configure Wi-Fi");
 }

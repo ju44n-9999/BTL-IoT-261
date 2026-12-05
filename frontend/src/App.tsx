@@ -30,7 +30,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/wifi" element={<Wifi />} />
-      {deviceUI && <Route path="/" element={<Navigate to="/overview" replace />} />}
+      {deviceUI && <Route path="/" element={<Navigate to="/wifi" replace />} />}
       <Route path="/sandbox/pay" element={<SandboxPay />} />
       <Route path="/shop" element={<Shop />} />
       <Route path="/login" element={<Login />} />

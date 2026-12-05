@@ -41,6 +41,7 @@ function eventFromSocket(raw: string): LiveEvent | null {
 
 export function Overview() {
   useLanguage();
+  const [selectedCode,setSelectedCode]=useState("");
   const [machines, setMachines] = useState<Machine[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -55,7 +56,7 @@ export function Overview() {
     async function load() {
       try {
         const machinePage = await api<Page<Machine>>("/api/v1/machines");
-        const code = machinePage.items[0]?.machine_code;
+        const code = machinePage.items.find(m=>m.machine_code===selectedCode)?.machine_code || machinePage.items[0]?.machine_code;
         const [slotRows, productPage, alertPage, dispensePage, telemetryPage] = await Promise.all([
           code ? api<Slot[]>(`/api/v1/machines/${code}/slots`) : Promise.resolve([]),
           api<Page<Product>>("/api/v1/products?page_size=100"),
@@ -64,6 +65,7 @@ export function Overview() {
           code ? api<Page<Telemetry>>(`/api/v1/telemetry/history?machine_id=${code}&page_size=100`) : Promise.resolve({ items: [], total: 0, page: 1, page_size: 100 }),
         ]);
         if (stop) return;
+        setError("");
         setMachines(machinePage.items);
         setSlots(slotRows);
         setProducts(productPage.items);
@@ -94,10 +96,10 @@ export function Overview() {
       stop = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [selectedCode]);
 
   useEffect(() => {
-    const code = machines[0]?.machine_code;
+    const code = machines.find(m=>m.machine_code===selectedCode)?.machine_code || machines[0]?.machine_code;
     const access = token();
     if (!code || !access || deviceUI) return;
     const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/v1/machines/${code}?token=${encodeURIComponent(access)}`);
@@ -107,9 +109,9 @@ export function Overview() {
       setEvents((current) => [next, ...current.filter((item) => item.id !== next.id)].slice(0, 6));
     };
     return () => socket.close();
-  }, [machines]);
+  }, [machines,selectedCode]);
 
-  const machine = machines[0];
+  const machine = machines.find(m=>m.machine_code===selectedCode) || machines[0];
   const online = machines.filter((item) => item.status === "ONLINE").length;
   const low = slots.filter((slot) => slotTone(slot) === "low" || slotTone(slot) === "empty");
   const names = new Map(products.map((item) => [item.id, item]));
@@ -131,7 +133,7 @@ export function Overview() {
       </section>
       <section className="split">
         <article className="panel">
-          <div className="panel-head"><h2>{t("Máy chính")}</h2></div>
+          <div className="panel-head"><h2>{t("Máy chính")}</h2><select aria-label={t("Chọn máy hiển thị")} value={machine?.machine_code||""} onChange={e=>{setSelectedCode(e.target.value);setEvents([]);}}>{machines.map(m=><option key={m.id} value={m.machine_code}>{m.name||m.machine_code}</option>)}</select></div>
           {machine ? (
             <div className="machine-hero">
               <MachineArt />

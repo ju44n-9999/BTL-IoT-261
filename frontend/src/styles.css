@@ -561,3 +561,10 @@ button.slot-card { border: 1px solid #dddffa; }
 .sandbox-mobile { max-width: 520px; margin: 0 auto; padding: 20px 14px; }
 .sandbox-mobile .panel { padding: 24px; overflow-wrap: anywhere; }
 .sandbox-mobile .btn-primary { width: 100%; min-height: 48px; white-space: normal; }
+
+.slot-editor { max-height: 90dvh; overflow-y: auto; }
+.inventory-slot-block { min-width: 0; }
+.inventory-slot-block > .btn { margin-top: 6px; }
+
+.wifi-setup { max-width: 760px; margin: auto; padding: 24px 16px; }
+.wifi-setup .panel { padding: 24px; overflow-wrap: anywhere; }

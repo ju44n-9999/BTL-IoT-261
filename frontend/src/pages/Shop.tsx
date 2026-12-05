@@ -1,6 +1,7 @@
+import { deviceUI } from "../device";
 import { requestId } from "../api";
 import { useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 import { ApiError, api, apiBlob, type PurchaseOrder } from "../api";
 import { useAuth } from "../auth";
 import { getLocale, LanguageSwitch, useLanguage } from "../i18n";
@@ -21,7 +22,7 @@ export function Shop() {
  async function action(name:string){if(!order)return;setBusy(true);setError("");try{setOrder(await api<PurchaseOrder>(`/api/v1/shop/orders/${order.id}/${name}`,{method:"POST"}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  const labels:Record<string,string>={WAITING_PAYMENT:tx("Chờ thanh toán","Awaiting payment"),PAID:tx("Đã nhận thanh toán mô phỏng","Simulated payment received"),DISPENSING:tx("Đang cấp sản phẩm","Dispensing"),COMPLETED:tx("Thành công — vui lòng nhận sản phẩm","Success — collect your product"),EXPIRED:tx("Đơn đã hết hạn","Order expired"),CANCELLED:tx("Đơn đã hủy","Order cancelled"),REVIEW_REQUIRED:tx("Chưa xác nhận được kết quả. Vui lòng liên hệ quản trị viên.","Result unconfirmed. Please contact the administrator."),REFUND_REQUIRED:tx("Cấp hàng thất bại. Khoản thanh toán mô phỏng cần được hoàn.","Dispensing failed. Simulated payment needs a refund."),REFUNDED:tx("Đã hoàn thanh toán mô phỏng","Simulated payment refunded")};
  const terminal=order && !["WAITING_PAYMENT","PAID","DISPENSING","REVIEW_REQUIRED"].includes(order.status);
- return <main style={{maxWidth:1100,margin:"auto",padding:24}}><header className="toolbar"><h1>VendoAI · {tx("Mua hàng","Shop")}</h1><LanguageSwitch/><button className="btn" onClick={logout}>{tx("Đăng xuất","Sign out")}</button></header>
+ return <main style={{maxWidth:1100,margin:"auto",padding:24}}><header className="toolbar"><h1>VendoAI · {tx("Mua hàng","Shop")}</h1><LanguageSwitch/>{deviceUI&&<Link className="btn" to="/wifi">{tx("Kết nối Wi-Fi","Wi-Fi connection")}</Link>}<button className="btn" onClick={logout}>{tx("Đăng xuất","Sign out")}</button></header>
  <p>{tx("Thanh toán thử nghiệm · Không dùng tiền thật.","Test checkout · No real money.")}</p>
  {error&&<p className="form-error" role="alert">{error}</p>}
  {!order&&<ShoppingAdvisor catalog={items} onSelect={buy} checkoutBusy={busy}/>}

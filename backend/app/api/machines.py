@@ -9,7 +9,7 @@ from app.core.exceptions import AppError
 from app.core.security import hash_secret
 from app.models import User
 from app.repositories.store import get_machine
-from app.schemas.dto import DeviceIn, DeviceOut, MachineIn, MachineOut, MachinePatch, MachineStatusOut, Page
+from app.schemas.dto import DeviceIn, DeviceOut, MachineIn, MachineOut, MachinePatch, MachineStatusOut, Page, SlotIn, SlotOut
 from app.services import machine_service
 
 router = APIRouter(prefix="/machines", tags=["machines"])
@@ -97,13 +97,11 @@ async def create_device(
 @router.post("/{machine_id}/slots", status_code=201)
 async def create_slot(
     machine_id: str,
-    body: dict,
+    body: SlotIn,
     session: AsyncSession = Depends(get_db),
-    _: User = Depends(require_roles("ADMIN")),
+    user: User = Depends(require_roles("ADMIN")),
 ):
-    from app.schemas.dto import SlotIn, SlotOut
     from app.services.inventory_service import create_slot as create
 
-    payload = SlotIn.model_validate(body)
-    slot = await create(session, machine_id, payload.model_dump())
+    slot = await create(session, machine_id, body.model_dump(), user.username, user.id)
     return SlotOut.model_validate(slot)
