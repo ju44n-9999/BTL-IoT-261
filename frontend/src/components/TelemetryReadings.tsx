@@ -13,6 +13,9 @@ export function TelemetryReadings({ payload }: { payload: Record<string, unknown
   if (payload.sensor_online !== false && typeof payload.stock === "number") readings.push({ label: t("Phát hiện sản phẩm"), value: payload.stock === 1 ? t("Có sản phẩm") : t("Không phát hiện sản phẩm") });
   if (typeof payload.angle_deg === "number") readings.push({ label: t("Góc điều khiển servo"), value: `${payload.angle_deg}°` });
   if (payload.demo === true) readings.push({ label: t("Nguồn dữ liệu"), value: t("Dữ liệu mô phỏng") });
+  if (Array.isArray(payload.distances_mm)) payload.distances_mm.forEach((value, i) => {
+    if (typeof value === "number" && Number.isFinite(value)) readings.push({ label: `A${String(i + 1).padStart(2, "0")}`, value: `${number.format(value)} mm` });
+  });
   const measurements = [
     ["weight_g", "Khối lượng đo được", "g"],
     ["temperature_c", "Nhiệt độ", "°C"],

@@ -13,11 +13,10 @@ struct TelemetryPacket {
   uint8_t stock = 0;
   uint8_t servo = 0;
   uint32_t seq = 0;
-  bool hasSensor = false;
-  int32_t distanceMm = -1;
-  uint8_t sensorStatus = 3;  // 0 OK, 1 OUT_OF_RANGE, 2 TIMEOUT, 3 NOT_READY
-  uint16_t angleDeg = 180;  // PWM target, not physical position feedback
-  uint32_t commandSeq = 0;  // Last command applied by this slot
+  uint8_t angleDeg = 180;
+  uint32_t commandSeq = 0;
+  const char *sensorStatus = "NOT_READY";
+  int distanceMm = -1;
 };
 
 struct CommandPacket {
@@ -39,21 +38,21 @@ enum class ParseStatus : uint8_t {
   OutOfRangeValue
 };
 
-// Serialize telemetry into compact JSON: {"id":1,"stock":1,"servo":0,"seq":1}
+// Serialize slot state and its latest distance (null if unavailable).
 // Returns number of bytes written (excluding '\0'), or 0 on buffer/range error.
-size_t encodeTelemetryJson(const TelemetryPacket& pkt,
-                           char* outBuf,
-                           size_t outBufSize);
+size_t encodeTelemetryJson(const TelemetryPacket &packet,
+                           char *output,
+                           size_t outputSize);
 
 // Parse incoming ESP-NOW JSON payload into CommandPacket.
 // Pure C++, zero heap allocation, safe on non-null-terminated byte buffers.
-ParseStatus parseCommandJson(const char* data,
+ParseStatus parseCommandJson(const char *data,
                              size_t len,
-                             CommandPacket& outCmd,
+                             CommandPacket &command,
                              uint8_t minSlotId = 1,
                              uint8_t maxSlotId = 3);
 
-const char* parseStatusToString(ParseStatus status);
+const char *parseStatusToString(ParseStatus status);
 
 class SeqDeduplicator {
  public:

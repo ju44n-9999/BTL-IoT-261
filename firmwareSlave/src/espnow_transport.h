@@ -3,23 +3,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "board_config.h"
+#include "Config.h"
 
 struct EspNowRxFrame {
   uint8_t senderMac[6] = {0};
   size_t len = 0;
-  char payload[board_config::ESPNOW_MAX_PAYLOAD_LEN + 1] = {0};
+  char payload[VENDING_ESPNOW_MAX_PAYLOAD_LEN + 1] = {0};
 };
 
 class EspNowTransport {
  public:
   bool begin(uint8_t wifiChannel, const uint8_t peerMac[6]);
-  bool sendJson(const char* payload, size_t len);
-  bool pollReceive(EspNowRxFrame& outFrame);
+  bool sendJson(const char *payload, size_t len);
+  bool pollReceive(EspNowRxFrame &outFrame);
 
   bool isReady() const { return ready_; }
-  const char* localMacStr() const { return localMacStr_; }
-  const char* peerMacStr() const { return peerMacStr_; }
+  const char *localMacStr() const { return localMacStr_; }
+  const char *peerMacStr() const { return peerMacStr_; }
 
   uint32_t txSuccessCount() const;
   uint32_t txFailCount() const;

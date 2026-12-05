@@ -31,7 +31,7 @@ struct Command {
 
 // Parse a null-terminated CLI command line into a Command struct.
 // Pure C++ (no Arduino dependency, no dynamic memory allocation).
-Command parseCommand(const char* line,
+Command parseCommand(const char *line,
                      int minAngle = 0,
                      int maxAngle = 180,
                      uint8_t maxSlotId = 3);

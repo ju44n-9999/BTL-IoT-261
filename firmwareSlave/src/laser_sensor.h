@@ -12,8 +12,8 @@ struct LaserReading {
   LaserStatus status;
   uint16_t distanceMm;
 
-  constexpr LaserReading(LaserStatus s = LaserStatus::NotReady, uint16_t d = 0)
-      : status(s), distanceMm(d) {}
+  constexpr LaserReading(LaserStatus sampleStatus = LaserStatus::NotReady, uint16_t distance = 0)
+      : status(sampleStatus), distanceMm(distance) {}
 };
 
 class LaserSensor {

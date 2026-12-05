@@ -14,6 +14,3 @@
 #if __has_include("Secrets.h")
 #include "Secrets.h"
 #endif
-
-#define VENDING_ESPNOW_CHANNEL 1
-#define VENDING_SLAVE_TIMEOUT_MS 5000UL

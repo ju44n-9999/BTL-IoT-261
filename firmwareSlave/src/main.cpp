@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include <string.h>
-
-#include "board_config.h"
+#include "Config.h"
 #include "espnow_protocol.h"
 #include "espnow_transport.h"
 #include "laser_sensor.h"
@@ -11,26 +10,27 @@
 
 namespace {
 
-using board_config::SLOT_COUNT;
+constexpr uint8_t slotIds[VENDING_SLOT_COUNT] = VENDING_SLOT_IDS;
 
-ServoDriver servos[SLOT_COUNT];
-LaserSensor lasers[SLOT_COUNT];
-vending_core::SlotStateMachine slots[SLOT_COUNT];
+ServoDriver servos[VENDING_SLOT_COUNT];
+LaserSensor lasers[VENDING_SLOT_COUNT];
+vending_core::SlotStateMachine slots[VENDING_SLOT_COUNT];
 EspNowTransport espNow;
-espnow_protocol::SeqDeduplicator seqDedup;
+espnow_protocol::SeqDeduplicator commandDeduplicator;
 
 uint32_t txSeq = 0;
+uint32_t lastCommandSeq[VENDING_SLOT_COUNT] = {};
 uint32_t lastHeartbeatMs = 0;
 
-char cmdBuf[board_config::SERIAL_CMD_BUF_SIZE];
-size_t cmdLen = 0;
+char commandLine[VENDING_SERIAL_CMD_BUF_SIZE];
+size_t commandLength = 0;
 bool streamEnabled = false;
 
 void printPrompt() {
   Serial.print("> ");
 }
 
-const char* laserStatusLabel(LaserStatus status) {
+const char *laserStatusLabel(LaserStatus status) {
   switch (status) {
     case LaserStatus::Ok:
       return "OK";
@@ -58,66 +58,70 @@ void printHelp() {
   Serial.println("  help | ?                   : Hien thi huong dan");
 }
 
-void sendSlotTelemetry(size_t slotIdx, const char* reason) {
-  if (slotIdx >= SLOT_COUNT) {
+void sendSlotTelemetry(size_t slotIndex, const char *reason) {
+  if (slotIndex >= VENDING_SLOT_COUNT) {
     return;
   }
 
-  espnow_protocol::TelemetryPacket pkt;
-  pkt.id = slots[slotIdx].slotId();
-  pkt.stock = slots[slotIdx].stockState();
-  pkt.servo = slots[slotIdx].servoState();
-  pkt.seq = ++txSeq;
+  espnow_protocol::TelemetryPacket packet;
+  packet.id = slots[slotIndex].slotId();
+  packet.stock = slots[slotIndex].stockState();
+  packet.servo = slots[slotIndex].servoState();
+  packet.seq = ++txSeq;
+  packet.angleDeg = static_cast<uint8_t>(servos[slotIndex].currentAngle());
+  packet.commandSeq = lastCommandSeq[slotIndex];
+  const LaserReading reading = lasers[slotIndex].lastReading();
+  packet.sensorStatus = laserStatusLabel(reading.status);
+  if (reading.status == LaserStatus::Ok) {
+    packet.distanceMm = reading.distanceMm;
+  }
 
-  char jsonBuf[espnow_protocol::MAX_ESPNOW_JSON_LEN + 1];
-  const size_t len =
-      espnow_protocol::encodeTelemetryJson(pkt, jsonBuf, sizeof(jsonBuf));
-  if (len == 0) {
+  char json[espnow_protocol::MAX_ESPNOW_JSON_LEN + 1];
+  const size_t length = espnow_protocol::encodeTelemetryJson(packet, json, sizeof(json));
+  if (length == 0) {
     return;
   }
 
-  const bool queued = espNow.sendJson(jsonBuf, len);
-  Serial.printf("[ESPNOW-TX][%s] %s (%s)\n",
-                reason,
-                jsonBuf,
-                queued ? "queued" : "not_ready");
+  const bool queued = espNow.sendJson(json, length);
+  if (strcmp(reason, "HEARTBEAT") != 0) {
+    Serial.printf("[ESPNOW-TX][%s] %s (%s)\n",
+                  reason,
+                  json,
+                  queued ? "queued" : "not_ready");
+  }
 }
 
-void sendAllTelemetry(const char* reason) {
-  for (size_t i = 0; i < SLOT_COUNT; ++i) {
+void sendAllTelemetry(const char *reason) {
+  for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
     sendSlotTelemetry(i, reason);
   }
 }
 
-void applySlotServoCommand(size_t slotIdx,
-                           bool open,
-                           uint32_t nowMs,
-                           const char* source) {
-  if (slotIdx >= SLOT_COUNT) {
+void applySlotServoCommand(size_t slotIndex, bool open, uint32_t nowMs, const char *source) {
+  if (slotIndex >= VENDING_SLOT_COUNT) {
     return;
   }
 
-  const bool changed = slots[slotIdx].setServoOpen(open, nowMs);
-  servos[slotIdx].setAngle(slots[slotIdx].targetServoAngle());
+  const bool changed = slots[slotIndex].setServoOpen(open, nowMs);
+  servos[slotIndex].setAngle(slots[slotIndex].targetServoAngle());
 
   Serial.printf("[SLOT %u] Servo -> %s (%d deg) [%s]\n",
-                slots[slotIdx].slotId(),
+                slots[slotIndex].slotId(),
                 open ? "OPEN/1" : "CLOSED/0",
-                servos[slotIdx].currentAngle(),
+                servos[slotIndex].currentAngle(),
                 source);
 
   // Always send updated telemetry after an explicit command or state change
   if (changed || strcmp(source, "ESPNOW-RX") == 0 ||
       strcmp(source, "CLI-RX") == 0) {
-    sendSlotTelemetry(slotIdx, source);
+    sendSlotTelemetry(slotIndex, source);
   }
 }
 
-void handleIncomingJson(const char* data, size_t len, const char* sourceLabel) {
-  espnow_protocol::CommandPacket cmd;
+void handleIncomingJson(const char *data, size_t length, const char *sourceLabel) {
+  espnow_protocol::CommandPacket command;
   const espnow_protocol::ParseStatus status =
-      espnow_protocol::parseCommandJson(
-          data, len, cmd, 1, static_cast<uint8_t>(SLOT_COUNT));
+      espnow_protocol::parseCommandJson(data, length, command, 1, static_cast<uint8_t>(VENDING_SLOT_COUNT));
 
   if (status != espnow_protocol::ParseStatus::Ok) {
     Serial.printf("[%s] JSON khong hop le (%s)\n",
@@ -126,38 +130,41 @@ void handleIncomingJson(const char* data, size_t len, const char* sourceLabel) {
     return;
   }
 
-  if (!seqDedup.accept(cmd.id, cmd.seq)) {
+  if (!commandDeduplicator.accept(command.id, command.seq)) {
     Serial.printf("[%s] Bo qua goi trung seq=%lu cho ngan %u\n",
                   sourceLabel,
-                  static_cast<unsigned long>(cmd.seq),
-                  cmd.id);
+                  static_cast<unsigned long>(command.seq),
+                  command.id);
     return;
   }
 
-  const size_t idx = static_cast<size_t>(cmd.id - 1U);
-  applySlotServoCommand(idx, cmd.servo == 1U, millis(), sourceLabel);
+  const size_t slotIndex = static_cast<size_t>(command.id - 1U);
+  if (strcmp(sourceLabel, "ESPNOW-RX") == 0) {
+    lastCommandSeq[slotIndex] = command.seq;
+  }
+  applySlotServoCommand(slotIndex, command.servo == 1U, millis(), sourceLabel);
 }
 
-void printSlotLaser(size_t idx, const LaserReading& reading) {
+void printSlotLaser(size_t slotIndex, const LaserReading &reading) {
   Serial.printf(
       "[SLOT %u][0x%02X] Laser=%s",
-      board_config::SLOT_IDS[idx],
-      lasers[idx].i2cAddress(),
+      slotIds[slotIndex],
+      lasers[slotIndex].i2cAddress(),
       laserStatusLabel(reading.status));
   if (reading.status == LaserStatus::Ok) {
     Serial.printf(" (%u mm)", reading.distanceMm);
   }
   Serial.printf(" | stock=%u | servo=%u (%d deg)\n",
-                slots[idx].stockState(),
-                slots[idx].servoState(),
-                servos[idx].currentAngle());
+                slots[slotIndex].stockState(),
+                slots[slotIndex].servoState(),
+                servos[slotIndex].currentAngle());
 }
 
 void printSystemStatus() {
   Serial.println("--- TRANG THAI HE THONG 3 NGAN ---");
   Serial.printf("ESP-NOW : %s | CH=%u | Local MAC=%s | Peer=%s\n",
                 espNow.isReady() ? "READY" : "OFFLINE",
-                board_config::ESPNOW_WIFI_CHANNEL,
+                VENDING_ESPNOW_CHANNEL,
                 espNow.localMacStr(),
                 espNow.peerMacStr());
   Serial.printf("Counters: txSeq=%lu | txOk=%lu | txFail=%lu | rxDrop=%lu\n",
@@ -165,19 +172,17 @@ void printSystemStatus() {
                 static_cast<unsigned long>(espNow.txSuccessCount()),
                 static_cast<unsigned long>(espNow.txFailCount()),
                 static_cast<unsigned long>(espNow.rxDroppedCount()));
-  for (size_t i = 0; i < SLOT_COUNT; ++i) {
+  for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
     printSlotLaser(i, lasers[i].lastReading());
   }
 }
 
-void handleCommandLine(const char* line) {
-  const serial_cmd::Command cmd =
-      serial_cmd::parseCommand(line,
-                               board_config::SERVO_MIN_ANGLE,
-                               board_config::SERVO_MAX_ANGLE,
-                               static_cast<uint8_t>(SLOT_COUNT));
+void handleCommand(const char *line) {
+  const serial_cmd::Command command = serial_cmd::parseCommand(
+      line, VENDING_SERVO_MIN_ANGLE, VENDING_SERVO_MAX_ANGLE,
+      static_cast<uint8_t>(VENDING_SLOT_COUNT));
 
-  switch (cmd.type) {
+  switch (command.type) {
     case serial_cmd::CommandType::Empty:
       break;
     case serial_cmd::CommandType::Status:
@@ -185,51 +190,51 @@ void handleCommandLine(const char* line) {
       break;
     case serial_cmd::CommandType::OpenSlot:
       applySlotServoCommand(
-          static_cast<size_t>(cmd.slotId - 1U), true, millis(), "CLI-OPEN");
+          static_cast<size_t>(command.slotId - 1U), true, millis(), "CLI-OPEN");
       break;
     case serial_cmd::CommandType::CloseSlot:
       applySlotServoCommand(
-          static_cast<size_t>(cmd.slotId - 1U), false, millis(), "CLI-CLOSE");
+          static_cast<size_t>(command.slotId - 1U), false, millis(), "CLI-CLOSE");
       break;
     case serial_cmd::CommandType::SetServoAngle: {
-      const size_t idx = static_cast<size_t>(cmd.slotId - 1U);
-      if (cmd.angleDeg == board_config::SERVO_OPEN_ANGLE) {
-        applySlotServoCommand(idx, true, millis(), "CLI-SERVO");
-      } else if (cmd.angleDeg == board_config::SERVO_CLOSED_ANGLE) {
-        applySlotServoCommand(idx, false, millis(), "CLI-SERVO");
+      const size_t slotIndex = static_cast<size_t>(command.slotId - 1U);
+      if (command.angleDeg == VENDING_SERVO_OPEN_ANGLE) {
+        applySlotServoCommand(slotIndex, true, millis(), "CLI-SERVO");
+      } else if (command.angleDeg == VENDING_SERVO_CLOSED_ANGLE) {
+        applySlotServoCommand(slotIndex, false, millis(), "CLI-SERVO");
       } else {
-        servos[idx].setAngle(cmd.angleDeg);
+        servos[slotIndex].setAngle(command.angleDeg);
         Serial.printf("[SLOT %u] Goc thu cong -> %d deg (%lu us)\n",
-                      cmd.slotId,
-                      servos[idx].currentAngle(),
-                      static_cast<unsigned long>(servos[idx].currentPulseUs()));
+                      command.slotId,
+                      servos[slotIndex].currentAngle(),
+                      static_cast<unsigned long>(servos[slotIndex].currentPulseUs()));
       }
       break;
     }
     case serial_cmd::CommandType::ReadLaser:
-      if (cmd.slotId == 0) {
-        for (size_t i = 0; i < SLOT_COUNT; ++i) {
+      if (command.slotId == 0) {
+        for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
           printSlotLaser(i, lasers[i].readNow());
         }
       } else {
-        const size_t idx = static_cast<size_t>(cmd.slotId - 1U);
-        printSlotLaser(idx, lasers[idx].readNow());
+        const size_t slotIndex = static_cast<size_t>(command.slotId - 1U);
+        printSlotLaser(slotIndex, lasers[slotIndex].readNow());
       }
       break;
     case serial_cmd::CommandType::SetStream:
-      streamEnabled = cmd.streamEnabled;
+      streamEnabled = command.streamEnabled;
       Serial.printf("[VL53L0X] Stream: %s\n", streamEnabled ? "ON" : "OFF");
       break;
     case serial_cmd::CommandType::SendTelemetry:
-      if (cmd.slotId == 0) {
+      if (command.slotId == 0) {
         sendAllTelemetry("CLI-TX");
       } else {
-        sendSlotTelemetry(static_cast<size_t>(cmd.slotId - 1U), "CLI-TX");
+        sendSlotTelemetry(static_cast<size_t>(command.slotId - 1U), "CLI-TX");
       }
       break;
     case serial_cmd::CommandType::InjectRxJson:
       handleIncomingJson(
-          cmd.jsonPayload, strlen(cmd.jsonPayload), "CLI-RX");
+          command.jsonPayload, strlen(command.jsonPayload), "CLI-RX");
       break;
     case serial_cmd::CommandType::Help:
       printHelp();
@@ -242,28 +247,28 @@ void handleCommandLine(const char* line) {
   printPrompt();
 }
 
-void pollSerialCli() {
+void readCommands() {
   while (Serial.available() > 0) {
-    const char c = static_cast<char>(Serial.read());
-    if (c == '\r' || c == '\n') {
-      if (cmdLen > 0) {
-        cmdBuf[cmdLen] = '\0';
-        handleCommandLine(cmdBuf);
-        cmdLen = 0;
+    const char next = static_cast<char>(Serial.read());
+    if (next == '\r' || next == '\n') {
+      if (commandLength > 0) {
+        commandLine[commandLength] = '\0';
+        handleCommand(commandLine);
+        commandLength = 0;
       }
-    } else if (c == '\b' || c == 0x7F) {
-      if (cmdLen > 0) {
-        --cmdLen;
+    } else if (next == '\b' || next == 0x7F) {
+      if (commandLength > 0) {
+        --commandLength;
       }
-    } else if (c >= 0x20 && c <= 0x7E) {
-      if (cmdLen < sizeof(cmdBuf) - 1) {
-        cmdBuf[cmdLen++] = c;
+    } else if (next >= 0x20 && next <= 0x7E) {
+      if (commandLength < sizeof(commandLine) - 1) {
+        commandLine[commandLength++] = next;
       }
     }
   }
 }
 
-void pollEspNowFrames() {
+void readRadio() {
   EspNowRxFrame frame;
   while (espNow.pollReceive(frame)) {
     Serial.printf(
@@ -279,78 +284,62 @@ void pollEspNowFrames() {
   }
 }
 
-}  // namespace
+void beginSlots() {
+  constexpr uint8_t servoPins[VENDING_SLOT_COUNT] = VENDING_SERVO_PINS;
+  constexpr uint8_t xshutPins[VENDING_SLOT_COUNT] = VENDING_VL53L0X_XSHUT_PINS;
+  constexpr uint8_t i2cAddresses[VENDING_SLOT_COUNT] = VENDING_VL53L0X_I2C_ADDRS;
 
-void setup() {
-  Serial.begin(board_config::SERIAL_BAUD_RATE);
-  delay(board_config::SERIAL_BOOT_GRACE_MS);
+  for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
+    vending_core::SlotConfig config;
+    config.slotId = slotIds[i];
+    config.emptyThresholdMm = VENDING_STOCK_EMPTY_THRESHOLD_MM;
+    config.emptyHoldMs = VENDING_STOCK_EMPTY_HOLD_MS;
+    config.presentDebounceSamples = VENDING_STOCK_PRESENT_DEBOUNCE_SAMPLES;
+    config.openAngleDeg = VENDING_SERVO_OPEN_ANGLE;
+    config.closedAngleDeg = VENDING_SERVO_CLOSED_ANGLE;
+    config.servoAutoCloseMs = VENDING_SERVO_AUTO_CLOSE_MS;
+    slots[i].init(config);
 
-  // 1. Initialize Slot FSMs and 3x SG90 Servos in CLOSED state (180 deg)
-  for (size_t i = 0; i < SLOT_COUNT; ++i) {
-    vending_core::SlotConfig cfg;
-    cfg.slotId = board_config::SLOT_IDS[i];
-    cfg.emptyThresholdMm = board_config::STOCK_EMPTY_THRESHOLD_MM;
-    cfg.emptyHoldMs = board_config::STOCK_EMPTY_HOLD_MS;
-    cfg.presentDebounceSamples = board_config::STOCK_PRESENT_DEBOUNCE_SAMPLES;
-    cfg.openAngleDeg = board_config::SERVO_OPEN_ANGLE;
-    cfg.closedAngleDeg = board_config::SERVO_CLOSED_ANGLE;
-    cfg.servoAutoCloseMs = board_config::SERVO_AUTO_CLOSE_MS;
-    slots[i].init(cfg);
-
-    servos[i].begin(board_config::SERVO_PINS[i],
-                    board_config::SERVO_LEDC_CHANNELS[i],
-                    board_config::SERVO_CLOSED_ANGLE);
-    Serial.printf("[SLOT %u] SG90 GPIO %u (LEDC CH %u) -> CLOSED (%d deg)\n",
-                  board_config::SLOT_IDS[i],
-                  servos[i].pin(),
-                  servos[i].ledcChannel(),
+    servos[i].begin(servoPins[i], VENDING_SERVO_CLOSED_ANGLE);
+    Serial.printf("[SLOT %u] SG90 GPIO %u -> CLOSED (%d deg)\n",
+                  slotIds[i],
+                  servoPins[i],
                   servos[i].currentAngle());
 
-    lasers[i].configure(board_config::VL53L0X_XSHUT_PINS[i],
-                        board_config::VL53L0X_I2C_ADDRS[i]);
+    lasers[i].configure(xshutPins[i],
+                        i2cAddresses[i]);
   }
 
-  // 2. Initialize 3x VL53L0X sensors via XSHUT dynamic addressing
-  const size_t readySensors = LaserSensor::beginAll(lasers, SLOT_COUNT);
+  const size_t readySensors = LaserSensor::beginAll(lasers, VENDING_SLOT_COUNT);
   Serial.printf(
       "[VL53L0X] San sang %u/%u cam bien (SDA=GPIO %d, SCL=GPIO %d).\n",
       static_cast<unsigned int>(readySensors),
-      static_cast<unsigned int>(SLOT_COUNT),
-      board_config::I2C_SDA_PIN,
-      board_config::I2C_SCL_PIN);
-  for (size_t i = 0; i < SLOT_COUNT; ++i) {
+      static_cast<unsigned int>(VENDING_SLOT_COUNT),
+      VENDING_I2C_SDA_PIN,
+      VENDING_I2C_SCL_PIN);
+  for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
     Serial.printf("  - Ngan %u: XSHUT=GPIO %u, Addr=0x%02X -> %s\n",
-                  board_config::SLOT_IDS[i],
+                  slotIds[i],
                   lasers[i].xshutPin(),
                   lasers[i].i2cAddress(),
                   lasers[i].isReady() ? "READY" : "NOT_READY");
   }
+}
 
-  // 3. Initialize ESP-NOW on Wi-Fi STA Channel 1
-  if (espNow.begin(board_config::ESPNOW_WIFI_CHANNEL,
-                   board_config::ESPNOW_PEER_MAC)) {
+void beginRadio() {
+  constexpr uint8_t peerMac[6] = VENDING_ESPNOW_PEER_MAC;
+  if (espNow.begin(VENDING_ESPNOW_CHANNEL, peerMac)) {
     Serial.printf("[ESPNOW] San sang CH %u | Local MAC: %s | Peer: %s\n",
-                  board_config::ESPNOW_WIFI_CHANNEL,
+                  VENDING_ESPNOW_CHANNEL,
                   espNow.localMacStr(),
                   espNow.peerMacStr());
   } else {
     Serial.println("[ESPNOW] Khoi tao that bai! Che do Serial CLI van hoat dong.");
   }
-
-  lastHeartbeatMs = millis();
-  sendAllTelemetry("BOOT");
-
-  printHelp();
-  printPrompt();
 }
 
-void loop() {
-  pollSerialCli();
-  pollEspNowFrames();
-
-  const uint32_t nowMs = millis();
-
-  for (size_t i = 0; i < SLOT_COUNT; ++i) {
+void updateSlots(uint32_t nowMs) {
+  for (size_t i = 0; i < VENDING_SLOT_COUNT; ++i) {
     if (lasers[i].update(nowMs)) {
       const LaserReading reading = lasers[i].lastReading();
       if (slots[i].onLaserSample(reading.status, reading.distanceMm, nowMs)) {
@@ -373,8 +362,30 @@ void loop() {
       sendSlotTelemetry(i, "AUTO-CLOSE");
     }
   }
+}
 
-  if (nowMs - lastHeartbeatMs >= board_config::TELEMETRY_HEARTBEAT_MS) {
+}  // namespace
+
+void setup() {
+  Serial.begin(VENDING_SERIAL_BAUD);
+  delay(VENDING_SERIAL_BOOT_GRACE_MS);
+
+  beginSlots();
+  beginRadio();
+
+  lastHeartbeatMs = millis();
+  sendAllTelemetry("BOOT");
+  printHelp();
+  printPrompt();
+}
+
+void loop() {
+  readCommands();
+  readRadio();
+
+  const uint32_t nowMs = millis();
+  updateSlots(nowMs);
+  if (nowMs - lastHeartbeatMs >= VENDING_TELEMETRY_INTERVAL_MS) {
     lastHeartbeatMs = nowMs;
     sendAllTelemetry("HEARTBEAT");
   }

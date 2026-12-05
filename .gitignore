@@ -70,3 +70,6 @@ ai-service/models/*.joblib
 ai-service/models/*.json
 backend/.test_firmware/
 frontend/VendoAI_Frontend_Assets/
+
+# Legacy web gateway location; canonical source lives under firmwareMaster.
+/firmware/web_gateway/

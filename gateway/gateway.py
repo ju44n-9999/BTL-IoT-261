@@ -6,6 +6,7 @@ import getpass
 import json
 import logging
 import os
+import re
 from queue import Empty, Full, Queue
 import sys
 from threading import Event, Thread
@@ -124,6 +125,30 @@ class PendingRpc:
     deadline: float
 
 
+class BackendTelemetry:
+    def __init__(self, client, machine_id, device_id):
+        self.client = client
+        self.machine_id = machine_id
+        self.device_id = device_id
+        self.topic = f"vendoai/v1/{machine_id}/sensor/telemetry"
+
+    def publish(self, frame):
+        if not frame or not frame["slave_online"] or not self.client.is_connected():
+            return
+        payload = {
+            "machine_id": self.machine_id,
+            "device_id": self.device_id,
+            "telemetry_type": "distance",
+            "demo": frame["demo"],
+            "distances_mm": frame["distances_mm"],
+        }
+        info = self.client.publish(self.topic, json.dumps(payload))
+        if info.rc != mqtt.MQTT_ERR_SUCCESS:
+            logging.warning("Could not publish backend telemetry: %s", mqtt.error_string(info.rc))
+
+    forward = publish
+
+
 class Gateway:
     def __init__(self, client, device, backend=None):
         self.client = client
@@ -147,6 +172,9 @@ class Gateway:
     def publish_telemetry(self):
         if self.backend is not None:
             self.backend.forward(self.telemetry)
+        self.publish_coreiot_telemetry()
+
+    def publish_coreiot_telemetry(self):
         if self.registered:
             values = telemetry_values(self.telemetry)
             self.publish(TELEMETRY_TOPIC, {self.device: [{"values": values}]})
@@ -165,7 +193,7 @@ class Gateway:
         if mid == self.registration_id:
             self.registration_id = None
             self.registered = not reason.is_failure
-            self.publish_telemetry()
+            self.publish_coreiot_telemetry()
 
     def on_disconnect(self, client, userdata, flags, reason, properties):
         logging.warning("MQTT disconnected: %s", reason)
@@ -339,25 +367,67 @@ def load_token():
     return token
 
 
-def main():
-    load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
+def parse_args(settings, argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--serial-port", default=os.environ.get("SERIAL_PORT") or config.SERIAL_PORT, help="e.g. /dev/ttyACM0 or COM3")
-    parser.add_argument("--baud", type=int, default=int(os.environ.get("SERIAL_BAUD", config.SERIAL_BAUD)))
-    parser.add_argument("--host", default=os.environ.get("COREIOT_HOST", config.MQTT_HOST))
-    parser.add_argument("--mqtt-port", type=int, default=os.environ.get("COREIOT_PORT") or config.MQTT_PORT, help="defaults to 1883, or 8883 with --tls")
+
+    def enabled(key, default):
+        value = settings.get(key)
+        if value is None:
+            return default
+        value = value.strip().lower()
+        if value in {"true", "1", "yes", "on"}:
+            return True
+        if value in {"false", "0", "no", "off"}:
+            return False
+        parser.error(f"{key} must be true or false")
+
+    parser.add_argument("--serial-port", default=settings.get("SERIAL_PORT") or config.SERIAL_PORT,
+                        help="e.g. /dev/ttyACM0 or COM3")
+    parser.add_argument("--baud", type=int, default=settings.get("SERIAL_BAUD") or config.SERIAL_BAUD)
+    parser.add_argument("--coreiot", action=argparse.BooleanOptionalAction,
+                        default=enabled("COREIOT_ENABLED", True))
+    parser.add_argument("--host", default=settings.get("COREIOT_HOST") or config.MQTT_HOST)
+    parser.add_argument("--mqtt-port", type=int, default=settings.get("COREIOT_PORT") or config.MQTT_PORT,
+                        help="CoreIoT port, defaults to 1883 or 8883 with --tls")
     tls_options = parser.add_mutually_exclusive_group()
     tls_options.add_argument("--tls", action="store_true")
     tls_options.add_argument("--no-tls", dest="tls", action="store_false")
-    parser.set_defaults(tls=os.environ.get("COREIOT_TLS", str(config.MQTT_TLS)).lower() == "true")
-    parser.add_argument("--no-coreiot", action="store_true", default=os.environ.get("COREIOT_ENABLED", "true").lower() != "true", help="local backend only; no cloud connection or token required")
-    parser.add_argument("--device", default=os.environ.get("COREIOT_DEVICE_NAME", config.DEVICE_NAME))
+    parser.set_defaults(tls=enabled("COREIOT_TLS", config.MQTT_TLS))
+    parser.add_argument("--device", default=settings.get("COREIOT_DEVICE_NAME") or config.DEVICE_NAME)
+    parser.add_argument("--backend-mqtt", action=argparse.BooleanOptionalAction,
+                        default=enabled("BACKEND_MQTT_ENABLED", False))
+    parser.add_argument("--backend-host", default=settings.get("BACKEND_MQTT_HOST"))
+    parser.add_argument("--backend-port", type=int, default=settings.get("BACKEND_MQTT_PORT") or 1883)
+    parser.add_argument("--backend-machine-id", default=settings.get("BACKEND_MACHINE_ID"))
+    parser.add_argument("--backend-device-id", default=settings.get("BACKEND_DEVICE_ID"))
     parser.add_argument("--interactive", action="store_true", help="read master demo commands from this terminal")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.serial_port:
-        parser.error("Set SERIAL_PORT in config.py or pass --serial-port")
+        parser.error("Set SERIAL_PORT in gateway/.env or pass --serial-port")
+    if not args.coreiot and not args.backend_mqtt:
+        parser.error("Enable CoreIoT or backend MQTT")
+    if args.backend_mqtt:
+        if not args.backend_host:
+            parser.error("Set BACKEND_MQTT_HOST or pass --backend-host")
+        if not args.backend_machine_id or not re.fullmatch(r"[A-Za-z0-9_-]+", args.backend_machine_id):
+            parser.error("Set BACKEND_MACHINE_ID to a valid machine code")
+        if not args.backend_device_id:
+            args.backend_device_id = f"{args.backend_machine_id}-SENSOR"
     if args.mqtt_port is None:
         args.mqtt_port = 8883 if args.tls else 1883
+    for name, active, port in (
+        ("CoreIoT", args.coreiot, args.mqtt_port),
+        ("Backend MQTT", args.backend_mqtt, args.backend_port),
+    ):
+        if active and not 1 <= port <= 65535:
+            parser.error(f"{name} port is out of range")
+    return parser, args
+
+
+def main():
+    load_dotenv(Path(__file__).resolve().with_name(".env"), override=False)
+    parser, args = parse_args(os.environ)
+    args.no_coreiot = not args.coreiot
     token = "" if args.no_coreiot else load_token()
     if not args.no_coreiot and not token:
         parser.error("Set COREIOT_TOKEN in secrets_local.py or in the environment")
@@ -371,14 +441,15 @@ def main():
         client.tls_set()
 
     backend = None
-    if os.environ.get("BACKEND_MQTT_ENABLED", "false").lower() == "true":
+    if args.backend_mqtt:
         from backend_bridge import BackendBridge
         backend = BackendBridge(
-            os.environ.get("BACKEND_MQTT_HOST", "127.0.0.1"),
-            int(os.environ.get("BACKEND_MQTT_PORT", "11883")),
+            args.backend_host,
+            args.backend_port,
             os.environ.get("BACKEND_MQTT_USERNAME", "device"),
             os.environ.get("BACKEND_MQTT_PASSWORD", "vendoai_device_dev_password"),
-            os.environ.get("BACKEND_MACHINE_ID", "VENDO_01"),
+            args.backend_machine_id,
+            args.backend_device_id,
         )
         backend.start()
     gateway = Gateway(client, args.device, backend)

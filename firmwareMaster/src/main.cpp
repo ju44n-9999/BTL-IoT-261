@@ -1,73 +1,55 @@
 #include <Arduino.h>
 #include <cJSON.h>
-#include <esp_wifi.h>
 #include "Config.h"
-#include "radio_bridge.h"
+
+#if !VENDING_DEMO
+extern "C" {
+#include "../web_gateway/inc/control_bridge.h"
+#include "../web_gateway/inc/network.h"
+#include "../web_gateway/inc/server.h"
+}
+#endif
 
 const int trayCount = 3;
-const int invalidDistance = -1;
-
 #if VENDING_DEMO
+const int invalidDistance = -1;
 const bool demoMode = true;
 const int demoDistancesMm[trayCount] = {
   VENDING_DEMO_TRAY_1_MM, VENDING_DEMO_TRAY_2_MM, VENDING_DEMO_TRAY_3_MM
 };
 bool slaveOnline = true;
 int distancesMm[trayCount];
-#else
-const bool demoMode = false;
-bool slaveOnline = false;
-int distancesMm[trayCount] = {invalidDistance, invalidDistance, invalidDistance};
 #endif
 
 char commandLine[256];
 size_t commandLength = 0;
 bool discardCommand = false;
 unsigned long lastTelemetryMs = 0;
-bool radioReady = false;
 
 void addStatus(cJSON *message) {
 #if !VENDING_DEMO
-  uint8_t primary = 0;
-  wifi_second_chan_t secondary = WIFI_SECOND_CHAN_NONE;
-  cJSON_AddBoolToObject(message, "radio_ready", radioReady);
-  if (radioReady && esp_wifi_get_channel(&primary, &secondary) == ESP_OK) {
-    cJSON_AddNumberToObject(message, "wifi_channel", primary);
-  } else {
-    cJSON_AddNullToObject(message, "wifi_channel");
+  const bool demoMode = false;
+  int distancesMm[trayCount];
+  const bool slaveOnline = control_bridge_snapshot(distancesMm);
+  cJSON *radio = control_bridge_status();
+  cJSON *slots = cJSON_DetachItemFromObjectCaseSensitive(radio,"slots");
+  if (slots) {
+    for (cJSON *slot = slots->child; slot; slot=slot->next) {
+      cJSON *applied = cJSON_GetObjectItemCaseSensitive(slot,"controller_command_seq");
+      if (cJSON_IsNumber(applied)) {
+        cJSON_DeleteItemFromObjectCaseSensitive(slot,"command_seq");
+        cJSON_AddNumberToObject(slot,"command_seq",applied->valuedouble);
+      }
+    }
+    cJSON_AddItemToObject(message,"slots",slots);
   }
-#endif
-#if !VENDING_DEMO
-  slaveOnline = false;
-  for (unsigned i = 0; i < 3; ++i) {
-    radio_reading_t reading; uint32_t age;
-    bool online = radio_latest(i, reading, age);
-    if (online) slaveOnline = true;
-    distancesMm[i] = online ? reading.distance_mm : invalidDistance;
-  }
+  cJSON *channel = cJSON_GetObjectItemCaseSensitive(radio,"channel");
+  if (cJSON_IsNumber(channel)) cJSON_AddNumberToObject(message,"wifi_channel",channel->valuedouble);
+  cJSON_AddBoolToObject(message,"radio_ready",true);
+  cJSON_Delete(radio);
 #endif
   cJSON_AddBoolToObject(message, "slave_online", slaveOnline);
   cJSON_AddBoolToObject(message, "demo", demoMode);
-#if !VENDING_DEMO
-  cJSON *slots = cJSON_AddArrayToObject(message, "slots");
-  for (unsigned i = 0; i < 3; ++i) {
-    radio_reading_t reading; uint32_t age = 0;
-    bool online = radio_latest(i, reading, age);
-    cJSON *slot = cJSON_CreateObject(); cJSON_AddItemToArray(slots, slot);
-    cJSON_AddNumberToObject(slot, "id", i + 1);
-    cJSON_AddBoolToObject(slot, "online", online);
-    if (!online) continue;
-    cJSON_AddNumberToObject(slot, "age_ms", age);
-    cJSON_AddNumberToObject(slot, "seq", reading.seq);
-    cJSON_AddNumberToObject(slot, "stock", reading.stock);
-    cJSON_AddNumberToObject(slot, "servo", reading.servo);
-    cJSON_AddNumberToObject(slot, "angle_deg", reading.angle_deg);
-    cJSON_AddNumberToObject(slot, "command_seq", reading.command_seq);
-    cJSON_AddStringToObject(slot, "sensor_status", reading.sensor_status);
-    if (reading.distance_mm >= 0) cJSON_AddNumberToObject(slot, "distance_mm", reading.distance_mm);
-    else cJSON_AddNullToObject(slot, "distance_mm");
-  }
-#endif
   cJSON *distances = cJSON_AddArrayToObject(message, "distances_mm");
   for (int distance : distancesMm) {
     if (slaveOnline && distance >= 0) {
@@ -79,7 +61,7 @@ void addStatus(cJSON *message) {
 }
 
 void sendMessage(cJSON *message) {
-  char line[1800];
+  char line[2048];
   if (cJSON_PrintPreallocated(message, line, sizeof(line), false)) {
     Serial.println(line);
   }
@@ -173,6 +155,16 @@ void handleDemoCommand(char *text) {
 }
 
 void handleCommand() {
+#if !VENDING_DEMO
+  if (strcmp(commandLine, "web key") == 0 || strcmp(commandLine, "web key\r") == 0) {
+    cJSON *message = cJSON_CreateObject();
+    cJSON_AddStringToObject(message, "type", "web_setup");
+    cJSON_AddStringToObject(message, "url", "http://192.168.4.1/hardware");
+    cJSON_AddStringToObject(message, "setup_key", network_setup_key());
+    sendMessage(message);
+    return;
+  }
+#endif
   if (strncmp(commandLine, "demo ", 5) == 0) {
     handleDemoCommand(commandLine + 5);
     return;
@@ -226,16 +218,14 @@ void setup() {
 #if VENDING_DEMO
   resetDemo();
 #else
-  radioReady = radio_begin();
-  if (!radioReady) Serial.println("{\"type\":\"radio_error\"}");
+  network_start();
+  control_bridge_start();
+  server_start();
 #endif
   lastTelemetryMs = millis() - VENDING_TELEMETRY_INTERVAL_MS;
 }
 
 void loop() {
-#if !VENDING_DEMO
-  radio_poll();
-#endif
   readCommands();
   unsigned long now = millis();
   if (Serial && now - lastTelemetryMs >= VENDING_TELEMETRY_INTERVAL_MS) {

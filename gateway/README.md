@@ -54,7 +54,7 @@ Linux/WSL dùng `export BACKEND_MQTT_ENABLED=true`, `export BACKEND_MACHINE_ID=V
 
 ## Phạm vi chưa hoàn tất trên phần cứng
 
-Firmware master mới nối telemetry ESP-NOW và getStatus qua USB. Không hỗ trợ giao dịch DISPENSE có xác nhận rơi sản phẩm, OTA hoặc hiển thị QR. Bridge từ chối DISPENSE và không trừ tồn kho; điều khiển servo hiện vẫn dùng giao diện firmware/web_gateway hoặc CLI slave. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi; không thể coi xoay servo là bán hàng thành công.
+Firmware master mới nối telemetry ESP-NOW và getStatus qua USB. Không hỗ trợ giao dịch DISPENSE có xác nhận rơi sản phẩm, OTA hoặc hiển thị QR. Bridge từ chối DISPENSE và không trừ tồn kho; điều khiển servo hiện vẫn dùng giao diện firmwareMaster/web_gateway hoặc CLI slave. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi; không thể coi xoay servo là bán hàng thành công.
 
 Backend CoreIoT connector mặc định tắt. Gateway PC hiện sở hữu kết nối telemetry cloud; AI/outbox backend chỉ đồng bộ khi cấu hình connector riêng đúng thiết bị/credential. Việc model AI phân tích trực tiếp stream cần cửa sổ mẫu cùng timestamp/uptime và model đã huấn luyện; dashboard chỉ hiển thị dữ liệu đo/thống kê khi chưa có model.
 

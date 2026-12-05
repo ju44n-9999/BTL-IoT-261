@@ -5,8 +5,9 @@ import uuid
 import paho.mqtt.client as mqtt
 
 class BackendBridge:
-    def __init__(self, host, port, username, password, machine="VENDO_01"):
+    def __init__(self, host, port, username, password, machine="VENDO_01", device_id=None):
         self.machine = machine
+        self.sensor_device_id = device_id or f"{machine}-SENSOR"
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vendoai-radio-" + uuid.uuid4().hex[:12])
         self.client.username_pw_set(username, password)
         self.client.reconnect_delay_set(1, 30)
@@ -27,6 +28,7 @@ class BackendBridge:
             logging.error("Local backend MQTT connection rejected: %s", reason)
             return
         client.subscribe(f"vendoai/v1/{self.machine}/control/command", qos=1)
+        logging.info("Backend MQTT connected to %s:%s", self.host, self.port)
 
     def send(self, kind, body):
         if not self.client.is_connected():
@@ -56,11 +58,15 @@ class BackendBridge:
         for suffix, online in (("CONTROL", slave_online), ("SENSOR", slave_online)):
             self.send("control/status", {"device_id": f"{self.machine}-{suffix}",
                                        "status": "ONLINE" if online else "OFFLINE"})
+        if not slots and master_online:
+            slots = [{"id":i,"online":slave_online,"distance_mm":d,
+                      "sensor_status":"OK" if d is not None else "NOT_READY"}
+                     for i,d in enumerate(frame.get("distances_mm",[]),1)]
         for slot in slots:
             if not isinstance(slot, dict) or type(slot.get("id")) is not int or slot["id"] not in (1, 2, 3):
                 continue
             online = slot.get("online") is True
-            payload = {"device_id": f"{self.machine}-SENSOR", "telemetry_type": "distance_sensor",
+            payload = {"device_id": self.sensor_device_id, "telemetry_type": "distance_sensor",
                        "slot_code": f"A{slot['id']:02d}", "sensor_online": online,
                        "inventory_authoritative": False, "source": "espnow_serial",
                        "demo": frame.get("demo") is True}
