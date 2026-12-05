@@ -12,7 +12,20 @@ ESP32-S3 N16R8 slave (3 khay) ⇄ ESP-NOW ⇄ YoloUNO master
 
 - [Firmware master](../../firmwareMaster/src/main.cpp) phát một bản tin JSON mỗi giây và đáp ứng RPC chỉ đọc `getStatus`. Sketch dùng `setup()`, `loop()`, hàm camelCase và bộ đếm `millis()`. Bộ phân tích cJSON có sẵn trong Arduino-ESP32 của môi trường đã build.
 - [Gateway Python](../../gateway/gateway.py) đăng ký một thiết bị logic trên CoreIoT và chuyển telemetry qua MQTT. Gateway phân loại trạng thái từng khay và chuyển RPC `getStatus` qua USB cho master.
-- [Firmware slave](../../firmwareSlave/src/main.cpp) hiện mới đọc thử một VL53L0X. Môi trường master mặc định `yolo_uno` gửi `slave_online: false` cho tới khi tích hợp ESP-NOW. Môi trường `yolo_uno_demo` khởi tạo khoảng cách `[90, 180, 150]` với `demo: true` và cho phép đổi giá trị từ terminal.
+- [Firmware slave](../../firmwareSlave/src/main.cpp) đọc ba VL53L0X và phát telemetry ESP-NOW mỗi giây. Môi trường master `yolo_uno` nhận số đo thật. Môi trường `yolo_uno_demo` khởi tạo khoảng cách `[90, 180, 150]` với `demo: true` và cho phép đổi giá trị từ terminal.
+
+## Thử kết nối hai bo ESP-NOW
+
+1. Chạy `pio device list` và xác định cổng USB của từng bo. Thay `<cổng-slave>` và `<cổng-master>` bên dưới bằng cổng thực tế.
+
+   ```sh
+   pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8 -t upload --upload-port <cổng-slave>
+   pio run -d firmwareMaster -e yolo_uno -t upload --upload-port <cổng-master>
+   pio device monitor -d firmwareMaster -e yolo_uno -p <cổng-master>
+   ```
+
+2. Hai bo dùng kênh Wi-Fi 1. Slave phát broadcast theo mặc định, nên có thể thử ngay khi nạp xong. YoloUNO lấy dữ liệu từ một slave tại một thời điểm.
+3. Kiểm tra JSON ở 115200 baud có `"slave_online":true` và các giá trị `distances_mm` thay đổi khi đưa vật vào từng khay. Nếu ngắt nguồn slave, master báo `"slave_online":false` sau 5 giây và tự nhận lại khi slave bật lên.
 
 ## Cấu hình và secrets
 
@@ -87,9 +100,8 @@ USB dùng JSON UTF-8 cho telemetry và RPC. Lệnh terminal dùng văn bản b�
 
 ## Tiếp tục trong task khác
 
-1. Tích hợp ESP-NOW giữa master và một slave. Master cập nhật `slaveOnline` và `distancesMm` từ gói tin chứa cả ba khay, đặt offline khi quá hạn heartbeat, và giữ hợp đồng USB phía trên. Ở slave, xử lý địa chỉ I²C của ba VL53L0X qua XSHUT hoặc mux và xác nhận sơ đồ chân cho bo thực tế.
-2. Sau khi có dữ liệu thật, build và nạp `yolo_uno`, rồi kiểm tra luồng với cả hai bo và tenant của nhóm. `getStatus` xác minh đường truyền RPC. Để minh chứng phần điều khiển T08/T11, bổ sung một lệnh vận hành được nhóm chấp nhận, ví dụ khóa khay từ CoreIoT, và trả kết quả thực từ slave.
-3. Khi nối luồng mua hàng, dùng `order_id` và `tray_id` xuyên suốt. Chống lệnh nhả trùng tại slave và xử lý kết quả chưa xác định khi mất phản hồi. Dùng kịch bản demo riêng để kiểm chứng cả ba khay.
+1. Kiểm tra luồng số đo thật với cả hai bo và tenant của nhóm. `getStatus` xác minh đường truyền RPC. Để minh chứng phần điều khiển T08/T11, bổ sung một lệnh vận hành được nhóm chấp nhận, ví dụ khóa khay từ CoreIoT, và trả kết quả thực từ slave.
+2. Khi nối luồng mua hàng, dùng `order_id` và `tray_id` xuyên suốt. Chống lệnh nhả trùng tại slave và xử lý kết quả chưa xác định khi mất phản hồi. Dùng kịch bản demo riêng để kiểm chứng cả ba khay.
 
 ## Kiểm tra lại
 

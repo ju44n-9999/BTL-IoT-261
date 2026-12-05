@@ -14,9 +14,9 @@
   "$defs": {
     "telemetryPacket": {
       "type": "object",
-      "description": "Outbound telemetry sent immediately on state change and every 5 minutes (heartbeat).",
+      "description": "Outbound telemetry sent immediately on state change and every second.",
       "additionalProperties": false,
-      "required": ["id", "stock", "servo", "seq"],
+      "required": ["id", "stock", "servo", "seq", "angle_deg", "command_seq", "sensor_status", "distance_mm"],
       "properties": {
         "id": {
           "type": "integer",
@@ -39,6 +39,26 @@
           "minimum": 0,
           "maximum": 4294967295,
           "description": "Monotonically increasing uint32 packet sequence number."
+        },
+        "angle_deg": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 180
+        },
+        "command_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Sequence of the last radio command applied to this slot."
+        },
+        "sensor_status": {
+          "enum": ["OK", "OUT_OF_RANGE", "TIMEOUT", "NOT_READY"]
+        },
+        "distance_mm": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 8189,
+          "description": "Distance in millimeters, or null when sensor_status is not OK."
         }
       }
     },
@@ -78,7 +98,11 @@
       "id": 1,
       "stock": 1,
       "servo": 0,
-      "seq": 1
+      "seq": 1,
+      "angle_deg": 180,
+      "command_seq": 0,
+      "sensor_status": "OK",
+      "distance_mm": 135
     },
     {
       "id": 2,

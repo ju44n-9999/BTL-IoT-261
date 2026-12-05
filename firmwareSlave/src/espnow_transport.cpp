@@ -93,13 +93,15 @@ bool EspNowTransport::begin(uint8_t wifiChannel, const uint8_t peerMac[6]) {
   formatMac(peerMac_, peerMacStr_);
 
   WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
+  if (!WiFi.mode(WIFI_STA)) {
+    return false;
+  }
+  WiFi.setAutoReconnect(false);
   WiFi.disconnect();
 
-  // Force fixed Wi-Fi primary channel for connectionless ESP-NOW
-  esp_wifi_set_promiscuous(true);
-  esp_wifi_set_channel(wifiChannel, WIFI_SECOND_CHAN_NONE);
-  esp_wifi_set_promiscuous(false);
+  if (esp_wifi_set_channel(wifiChannel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
+    return false;
+  }
 
   uint8_t localMac[6] = {0};
   if (esp_wifi_get_mac(WIFI_IF_STA, localMac) == ESP_OK) {
@@ -111,8 +113,10 @@ bool EspNowTransport::begin(uint8_t wifiChannel, const uint8_t peerMac[6]) {
     return false;
   }
 
-  esp_now_register_send_cb(onDataSent);
-  esp_now_register_recv_cb(onDataRecv);
+  if (esp_now_register_send_cb(onDataSent) != ESP_OK ||
+      esp_now_register_recv_cb(onDataRecv) != ESP_OK) {
+    return false;
+  }
 
   esp_now_peer_info_t peerInfo{};
   memcpy(peerInfo.peer_addr, peerMac_, 6);

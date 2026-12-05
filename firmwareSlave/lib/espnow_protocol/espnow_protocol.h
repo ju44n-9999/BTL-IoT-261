@@ -13,6 +13,10 @@ struct TelemetryPacket {
   uint8_t stock = 0;
   uint8_t servo = 0;
   uint32_t seq = 0;
+  uint8_t angleDeg = 180;
+  uint32_t commandSeq = 0;
+  const char* sensorStatus = "NOT_READY";
+  int distanceMm = -1;
 };
 
 struct CommandPacket {
@@ -34,7 +38,7 @@ enum class ParseStatus : uint8_t {
   OutOfRangeValue
 };
 
-// Serialize telemetry into compact JSON: {"id":1,"stock":1,"servo":0,"seq":1}
+// Serialize slot state and its latest distance (null if unavailable).
 // Returns number of bytes written (excluding '\0'), or 0 on buffer/range error.
 size_t encodeTelemetryJson(const TelemetryPacket& pkt,
                            char* outBuf,

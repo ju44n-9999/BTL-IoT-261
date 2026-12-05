@@ -1,16 +1,9 @@
 #include "servo_driver.h"
 
-#include <Arduino.h>
-
-void ServoDriver::begin(uint8_t pin, uint8_t ledcChannel, int initialAngleDeg) {
-  pin_ = pin;
-  ledcChannel_ = ledcChannel;
-
-  ledcSetup(ledcChannel_,
-            board_config::SERVO_PWM_FREQ_HZ,
-            board_config::SERVO_PWM_RES_BITS);
-  ledcAttachPin(pin_, ledcChannel_);
-  attached_ = true;
+void ServoDriver::begin(uint8_t pin, int initialAngleDeg) {
+  pwm_.attachPin(pin,
+                 board_config::SERVO_PWM_FREQ_HZ,
+                 board_config::SERVO_PWM_RES_BITS);
   setAngle(initialAngleDeg);
 }
 
@@ -33,8 +26,8 @@ void ServoDriver::setAngle(int angleDeg) {
   const uint32_t maxDuty = (1UL << board_config::SERVO_PWM_RES_BITS) - 1UL;
   const uint32_t duty = (pulseUs * maxDuty) / board_config::SERVO_PERIOD_US;
 
-  if (attached_) {
-    ledcWrite(ledcChannel_, duty);
+  if (pwm_.attached()) {
+    pwm_.write(duty);
   }
   currentAngle_ = angleDeg;
   currentPulseUs_ = pulseUs;

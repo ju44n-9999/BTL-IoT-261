@@ -36,12 +36,11 @@ constexpr uint16_t STOCK_EMPTY_THRESHOLD_MM = 200;
 constexpr uint32_t STOCK_EMPTY_HOLD_MS = 3000;
 constexpr uint8_t STOCK_PRESENT_DEBOUNCE_SAMPLES = 2;
 
-// 3x Servo SG90 (180 deg) on LEDC channels 0, 1, 2
+// 3x Servo SG90 (180 deg)
 constexpr uint8_t SERVO_PINS[SLOT_COUNT] = {4, 5, 6};
-constexpr uint8_t SERVO_LEDC_CHANNELS[SLOT_COUNT] = {0, 1, 2};
 constexpr uint32_t SERVO_PWM_FREQ_HZ = 50;
-constexpr uint8_t SERVO_PWM_RES_BITS = 16;
-constexpr uint32_t SERVO_PERIOD_US = 20000;
+constexpr uint8_t SERVO_PWM_RES_BITS = 14;
+constexpr uint32_t SERVO_PERIOD_US = 1000000UL / SERVO_PWM_FREQ_HZ;
 constexpr uint32_t SERVO_MIN_PULSE_US = 500;
 constexpr uint32_t SERVO_MAX_PULSE_US = 2400;
 constexpr int SERVO_MIN_ANGLE = 0;
@@ -60,6 +59,6 @@ constexpr uint8_t ESPNOW_WIFI_CHANNEL = 1;
 constexpr uint8_t ESPNOW_PEER_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 constexpr size_t ESPNOW_MAX_PAYLOAD_LEN = 250;
 constexpr size_t ESPNOW_RX_QUEUE_SIZE = 8;
-constexpr uint32_t TELEMETRY_HEARTBEAT_MS = 300000UL;  // 5 minutes
+constexpr uint32_t TELEMETRY_HEARTBEAT_MS = 1000UL;
 
 }  // namespace board_config

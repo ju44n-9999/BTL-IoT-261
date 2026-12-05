@@ -90,17 +90,28 @@ size_t encodeTelemetryJson(const TelemetryPacket& pkt,
                            char* outBuf,
                            size_t outBufSize) {
   if (outBuf == nullptr || outBufSize == 0 || pkt.id == 0 || pkt.stock > 1U ||
-      pkt.servo > 1U) {
+      pkt.servo > 1U || pkt.angleDeg > 180U || pkt.sensorStatus == nullptr ||
+      pkt.distanceMm < -1 || pkt.distanceMm > 8189) {
     return 0;
   }
 
+  char distance[5] = "null";
+  if (pkt.distanceMm >= 0) {
+    snprintf(distance, sizeof(distance), "%d", pkt.distanceMm);
+  }
   const int written = snprintf(outBuf,
                                outBufSize,
-                               "{\"id\":%u,\"stock\":%u,\"servo\":%u,\"seq\":%lu}",
+                               "{\"id\":%u,\"stock\":%u,\"servo\":%u,\"seq\":%lu,"
+                               "\"angle_deg\":%u,\"command_seq\":%lu,"
+                               "\"sensor_status\":\"%s\",\"distance_mm\":%s}",
                                static_cast<unsigned int>(pkt.id),
                                static_cast<unsigned int>(pkt.stock),
                                static_cast<unsigned int>(pkt.servo),
-                               static_cast<unsigned long>(pkt.seq));
+                               static_cast<unsigned long>(pkt.seq),
+                               static_cast<unsigned int>(pkt.angleDeg),
+                               static_cast<unsigned long>(pkt.commandSeq),
+                               pkt.sensorStatus,
+                               distance);
   if (written <= 0) {
     return 0;
   }

@@ -191,11 +191,23 @@ void test_encode_telemetry_json_produces_expected_compact_payload(void) {
   pkt.stock = 1;
   pkt.servo = 0;
   pkt.seq = 42;
+  pkt.sensorStatus = "OK";
+  pkt.distanceMm = 135;
 
-  char buf[64];
-  const size_t len = espnow_protocol::encodeTelemetryJson(pkt, buf, sizeof(buf));
+  char buf[espnow_protocol::MAX_ESPNOW_JSON_LEN + 1];
+  size_t len = espnow_protocol::encodeTelemetryJson(pkt, buf, sizeof(buf));
   TEST_ASSERT_GREATER_THAN_UINT32(0, len);
-  TEST_ASSERT_EQUAL_STRING("{\"id\":2,\"stock\":1,\"servo\":0,\"seq\":42}", buf);
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"id\":2,\"stock\":1,\"servo\":0,\"seq\":42,\"angle_deg\":180,"
+      "\"command_seq\":0,\"sensor_status\":\"OK\",\"distance_mm\":135}", buf);
+  TEST_ASSERT_EQUAL_UINT32(strlen(buf), len);
+
+  pkt.sensorStatus = "TIMEOUT";
+  pkt.distanceMm = -1;
+  len = espnow_protocol::encodeTelemetryJson(pkt, buf, sizeof(buf));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"id\":2,\"stock\":1,\"servo\":0,\"seq\":42,\"angle_deg\":180,"
+      "\"command_seq\":0,\"sensor_status\":\"TIMEOUT\",\"distance_mm\":null}", buf);
   TEST_ASSERT_EQUAL_UINT32(strlen(buf), len);
 }
 

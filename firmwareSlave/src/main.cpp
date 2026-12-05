@@ -20,6 +20,7 @@ EspNowTransport espNow;
 espnow_protocol::SeqDeduplicator seqDedup;
 
 uint32_t txSeq = 0;
+uint32_t lastCommandSeq[SLOT_COUNT] = {};
 uint32_t lastHeartbeatMs = 0;
 
 char cmdBuf[board_config::SERIAL_CMD_BUF_SIZE];
@@ -68,6 +69,13 @@ void sendSlotTelemetry(size_t slotIdx, const char* reason) {
   pkt.stock = slots[slotIdx].stockState();
   pkt.servo = slots[slotIdx].servoState();
   pkt.seq = ++txSeq;
+  pkt.angleDeg = static_cast<uint8_t>(servos[slotIdx].currentAngle());
+  pkt.commandSeq = lastCommandSeq[slotIdx];
+  const LaserReading reading = lasers[slotIdx].lastReading();
+  pkt.sensorStatus = laserStatusLabel(reading.status);
+  if (reading.status == LaserStatus::Ok) {
+    pkt.distanceMm = reading.distanceMm;
+  }
 
   char jsonBuf[espnow_protocol::MAX_ESPNOW_JSON_LEN + 1];
   const size_t len =
@@ -77,10 +85,12 @@ void sendSlotTelemetry(size_t slotIdx, const char* reason) {
   }
 
   const bool queued = espNow.sendJson(jsonBuf, len);
-  Serial.printf("[ESPNOW-TX][%s] %s (%s)\n",
-                reason,
-                jsonBuf,
-                queued ? "queued" : "not_ready");
+  if (strcmp(reason, "HEARTBEAT") != 0) {
+    Serial.printf("[ESPNOW-TX][%s] %s (%s)\n",
+                  reason,
+                  jsonBuf,
+                  queued ? "queued" : "not_ready");
+  }
 }
 
 void sendAllTelemetry(const char* reason) {
@@ -135,6 +145,9 @@ void handleIncomingJson(const char* data, size_t len, const char* sourceLabel) {
   }
 
   const size_t idx = static_cast<size_t>(cmd.id - 1U);
+  if (strcmp(sourceLabel, "ESPNOW-RX") == 0) {
+    lastCommandSeq[idx] = cmd.seq;
+  }
   applySlotServoCommand(idx, cmd.servo == 1U, millis(), sourceLabel);
 }
 
@@ -298,12 +311,10 @@ void setup() {
     slots[i].init(cfg);
 
     servos[i].begin(board_config::SERVO_PINS[i],
-                    board_config::SERVO_LEDC_CHANNELS[i],
                     board_config::SERVO_CLOSED_ANGLE);
-    Serial.printf("[SLOT %u] SG90 GPIO %u (LEDC CH %u) -> CLOSED (%d deg)\n",
+    Serial.printf("[SLOT %u] SG90 GPIO %u -> CLOSED (%d deg)\n",
                   board_config::SLOT_IDS[i],
-                  servos[i].pin(),
-                  servos[i].ledcChannel(),
+                  board_config::SERVO_PINS[i],
                   servos[i].currentAngle());
 
     lasers[i].configure(board_config::VL53L0X_XSHUT_PINS[i],
