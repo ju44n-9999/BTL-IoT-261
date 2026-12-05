@@ -1,0 +1,8 @@
+.pio/
+build-ui/
+build-ui-manifest.json
+generated/
+inc/web_assets.h
+sdkconfig.esp32s3
+sdkconfig.esp32s3.old
+tests/*.png
