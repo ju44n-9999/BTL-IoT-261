@@ -79,7 +79,9 @@ static esp_err_t settings(httpd_req_t *req) {
     cJSON *j=network_status();char *body=cJSON_PrintUnformatted(j);cJSON_Delete(j);
     if(!body)return ESP_ERR_NO_MEM;
     httpd_resp_set_type(req,"application/json");httpd_resp_set_hdr(req,"Cache-Control","no-store");
-    esp_err_t err=httpd_resp_send(req,body,HTTPD_RESP_USE_STRLEN);free(body);return err;
+    esp_err_t err=httpd_resp_send(req,body,HTTPD_RESP_USE_STRLEN);free(body);
+    if(req->method==HTTP_POST)network_apply_saved();
+    return err;
 }
 
 static esp_err_t hardware(httpd_req_t *req) {

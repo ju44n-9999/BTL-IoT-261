@@ -9,6 +9,8 @@
 #include "esp_netif_sntp.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
+#include "freertos/task.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
@@ -18,18 +20,98 @@ static EventGroupHandle_t events;
 static SemaphoreHandle_t lock;
 static esp_netif_t *sta_netif;
 static char backend_url[192], sta_ssid[33], ap_name[33], setup_key[17];
-static bool sta_enabled;
+static bool sta_enabled, apply_pending, attempt_active;
+static TaskHandle_t wifi_task;
+static int disconnect_reason;
+static const char *connection_error="";
+static int64_t connection_started;
 #define CONNECTED BIT0
 
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
-    (void)arg; (void)data;
-    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) esp_wifi_connect();
+    (void)arg;
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START && wifi_task) {
+        xSemaphoreTake(lock,portMAX_DELAY);bool start=sta_enabled && !apply_pending;xSemaphoreGive(lock);
+        if(start)xTaskNotifyGive(wifi_task);
+    }
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(events, CONNECTED);
-        /* Driver reconnects asynchronously; AP remains available for recovery. */
-        if (sta_enabled) esp_wifi_connect();
+        const wifi_event_sta_disconnected_t *event=data;
+        xSemaphoreTake(lock,portMAX_DELAY);
+        attempt_active=false;
+        if(sta_enabled && !apply_pending && event) {
+            disconnect_reason=event->reason;
+            switch(event->reason) {
+                case WIFI_REASON_AUTH_FAIL:
+                case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+                case WIFI_REASON_HANDSHAKE_TIMEOUT: connection_error="auth_failed";break;
+                case WIFI_REASON_NO_AP_FOUND: connection_error="ap_not_found";break;
+                default: connection_error="disconnected";break;
+            }
+        }
+        xSemaphoreGive(lock);
+        if(event) ESP_LOGW("wifi", "STA disconnected: reason=%u",event->reason);
+        /* One worker owns connect/reconfigure; never reconnect from this callback. */
     }
-    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) xEventGroupSetBits(events, CONNECTED);
+    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        xSemaphoreTake(lock,portMAX_DELAY);
+        bool accept=sta_enabled && !apply_pending;
+        if(accept) {disconnect_reason=0;connection_error="";attempt_active=false;}
+        xSemaphoreGive(lock);
+        if(accept) {
+            xEventGroupSetBits(events, CONNECTED);
+            const ip_event_got_ip_t *event=data;
+            if(event)ESP_LOGI("wifi","STA got IP: " IPSTR,IP2STR(&event->ip_info.ip));
+        }
+    }
+}
+
+static void wifi_worker(void *arg) {
+    (void)arg;
+    for(;;) {
+        ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(3000));
+        xSemaphoreTake(lock,portMAX_DELAY);
+        bool apply=apply_pending,enabled=sta_enabled;
+        apply_pending=false;
+        char ssid[33];snprintf(ssid,sizeof(ssid),"%s",sta_ssid);
+        xSemaphoreGive(lock);
+        if(apply) {
+            /* The HTTP response has already been sent before changing AP/STA channels. */
+            vTaskDelay(pdMS_TO_TICKS(250));
+            char password[64]={0};nvs_handle_t nvs;
+            esp_err_t err=nvs_open("vendoai",NVS_READONLY,&nvs);
+            if(err==ESP_OK) {size_t size=sizeof(password);err=nvs_get_str(nvs,"password",password,&size);nvs_close(nvs);}
+            esp_wifi_disconnect();
+            /* Stop the old STA attempt before replacing credentials; AP stays active. */
+            if(err==ESP_OK)err=esp_wifi_set_mode(WIFI_MODE_AP);
+            if(err==ESP_OK && *ssid)err=esp_wifi_set_mode(WIFI_MODE_APSTA);
+            if(err==ESP_OK && *ssid) {
+                wifi_config_t config={0};
+                memcpy(config.sta.ssid,ssid,strlen(ssid));memcpy(config.sta.password,password,strlen(password));
+                err=esp_wifi_set_config(WIFI_IF_STA,&config);
+            }
+            memset(password,0,sizeof(password));
+            xSemaphoreTake(lock,portMAX_DELAY);
+            sta_enabled=enabled=err==ESP_OK && *ssid;
+            attempt_active=false;
+            connection_started=esp_timer_get_time();
+            disconnect_reason=0;connection_error=err==ESP_OK?"":"configuration_failed";
+            xSemaphoreGive(lock);
+            if(err!=ESP_OK)ESP_LOGE("wifi","STA apply failed: %s",esp_err_to_name(err));
+        }
+        if(enabled && !network_online()) {
+            xSemaphoreTake(lock,portMAX_DELAY);
+            bool start=sta_enabled && !apply_pending && !attempt_active;
+            if(start)attempt_active=true;
+            xSemaphoreGive(lock);
+            if(start) {
+                esp_err_t err=esp_wifi_connect();
+                if(err!=ESP_OK && err!=ESP_ERR_WIFI_CONN) {
+                    xSemaphoreTake(lock,portMAX_DELAY);attempt_active=false;xSemaphoreGive(lock);
+                    ESP_LOGW("wifi","STA connect request: %s",esp_err_to_name(err));
+                }
+            }
+        }
+    }
 }
 
 void network_rotate_setup_key(void) {
@@ -51,6 +133,13 @@ cJSON *network_status(void) {
     xSemaphoreTake(lock, portMAX_DELAY);
     cJSON_AddStringToObject(json, "ssid", sta_ssid);
     cJSON_AddStringToObject(json, "backend_url", backend_url);
+    const char *state=network_online()?"connected":!*sta_ssid?"unconfigured":*connection_error?"failed":"connecting";
+    if(!network_online() && *sta_ssid && !*connection_error && connection_started && esp_timer_get_time()-connection_started>30000000) {
+        state="failed";connection_error="connection_timeout";
+    }
+    cJSON_AddStringToObject(json,"connection_state",state);
+    cJSON_AddStringToObject(json,"connection_error",connection_error);
+    cJSON_AddNumberToObject(json,"disconnect_reason",disconnect_reason);
     xSemaphoreGive(lock);
     cJSON_AddStringToObject(json, "ap_ssid", ap_name);
     cJSON_AddStringToObject(json, "ap_ip", "192.168.4.1");
@@ -84,18 +173,16 @@ esp_err_t network_save(const char *ssid, const char *password, const char *backe
     size_t n = strlen(backend_url);
     while (n && backend_url[n-1] == '/') backend_url[--n] = 0;
     xSemaphoreGive(lock);
-    sta_enabled = false;
-    xEventGroupClearBits(events, CONNECTED);
-    esp_wifi_disconnect();
-    if (!*ssid) return esp_wifi_set_mode(WIFI_MODE_AP);
-    wifi_config_t config = {0};
-    memcpy(config.sta.ssid, ssid, strlen(ssid));
-    memcpy(config.sta.password, password, strlen(password));
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_APSTA), "wifi", "APSTA");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &config), "wifi", "STA config");
-    sta_enabled = true;
-    err = esp_wifi_connect();
-    return err == ESP_ERR_WIFI_CONN ? ESP_OK : err;
+    xSemaphoreTake(lock,portMAX_DELAY);
+    sta_enabled=false;disconnect_reason=0;connection_error="";connection_started=esp_timer_get_time();
+    xSemaphoreGive(lock);
+    xEventGroupClearBits(events,CONNECTED);
+    return ESP_OK;
+}
+
+void network_apply_saved(void) {
+    xSemaphoreTake(lock,portMAX_DELAY);apply_pending=true;xSemaphoreGive(lock);
+    if(wifi_task)xTaskNotifyGive(wifi_task);
 }
 
 void network_start(void) {
@@ -116,7 +203,7 @@ void network_start(void) {
     size = sizeof(password); nvs_get_str(nvs, "password", password, &size);
     size = sizeof(backend_url); nvs_get_str(nvs, "backend", backend_url, &size);
     nvs_close(nvs);
-    /* Physical access to the serial console is required for initial provisioning. */
+    /* Keep a boot-local identifier for legacy diagnostics. */
     snprintf(setup_key, sizeof(setup_key), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
     wifi_config_t ap = {0};
     memcpy(ap.ap.ssid, ap_name, strlen(ap_name));
@@ -130,6 +217,8 @@ void network_start(void) {
         memcpy(sta.sta.ssid, sta_ssid, strlen(sta_ssid)); memcpy(sta.sta.password, password, strlen(password));
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
     }
+    connection_started=esp_timer_get_time();
+    ESP_ERROR_CHECK(xTaskCreate(wifi_worker,"wifi_connect",4096,NULL,4,&wifi_task)==pdPASS?ESP_OK:ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_sntp_config_t time_config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     ESP_ERROR_CHECK(esp_netif_sntp_init(&time_config));
