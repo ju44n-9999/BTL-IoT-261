@@ -2,10 +2,12 @@
 import json
 import logging
 import uuid
+from queue import Queue, Full
 import paho.mqtt.client as mqtt
 
 class BackendBridge:
     def __init__(self, host, port, username, password, machine="VENDO_01", device_id=None):
+        self.events = Queue(maxsize=64)
         self.machine = machine
         self.sensor_device_id = device_id or f"{machine}-SENSOR"
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="vendoai-radio-" + uuid.uuid4().hex[:12])
@@ -28,6 +30,7 @@ class BackendBridge:
             logging.error("Local backend MQTT connection rejected: %s", reason)
             return
         client.subscribe(f"vendoai/v1/{self.machine}/control/command", qos=1)
+        client.subscribe(f"vendoai/v1/{self.machine}/control/result-ack", qos=1)
         logging.info("Backend MQTT connected to %s:%s", self.host, self.port)
 
     def send(self, kind, body):
@@ -46,10 +49,17 @@ class BackendBridge:
             return
         if not isinstance(body, dict) or body.get("machine_id") != self.machine:
             return
-        # Current hardware has no drop feedback or OTA/payment display implementation.
-        # Reject DISPENSE instead of marking a servo movement as a successful sale.
-        if body.get("action") == "DISPENSE" and isinstance(body.get("command_id"), str):
-            self.send("control/ack", {"command_id": body["command_id"], "accepted": False})
+        expected = f"vendoai/v1/{self.machine}/control/"
+        if getattr(msg, "topic", None) == expected + "command" and body.get("action") == "DISPENSE":
+            event = ("command", body)
+        elif getattr(msg, "topic", None) == expected + "result-ack" and body.get("status") == "RECEIVED":
+            event = ("result_ack", body)
+        else:
+            return
+        try:
+            self.events.put_nowait(event)
+        except Full:
+            logging.error("Backend event queue is full; no new hardware action was started")
 
     def forward(self, frame):
         master_online = frame is not None

@@ -182,6 +182,7 @@ class Gateway:
     def __init__(self, client, device, backend=None, payments_enabled=False):
         self.client = client
         self.backend = backend
+        self.backend_dispense = None
         self.device = device
         self.payments_enabled = payments_enabled
         self.port = None
@@ -272,6 +273,9 @@ class Gateway:
         if self.port is None or self.telemetry is None:
             self.reply(cloud_id, {"ok": False, "error": "master_offline"})
             return
+        if self.backend_dispense is not None and self.backend_dispense.busy:
+            self.reply(cloud_id, {"ok": False, "error": "busy"})
+            return
         if self.pending is not None:
             if self.pending.cloud_id != cloud_id:
                 self.reply(cloud_id, {"ok": False, "error": "busy"})
@@ -291,11 +295,15 @@ class Gateway:
             raw = (command + "\n").encode()
             if self.port.write(raw) != len(raw):
                 raise serial.SerialTimeoutException("Incomplete serial write")
+            return True
         except serial.SerialException as error:
             self.close_serial(error)
+            return False
 
     def handle_line(self, line):
         frame = json_object(line)
+        if self.backend_dispense is not None and self.backend_dispense.handle_result(frame):
+            return
         if frame.get("type") == "telemetry" and valid_status(frame):
             self.telemetry = frame
             self.last_telemetry = time.monotonic()
@@ -375,6 +383,8 @@ class Gateway:
         while stop_event is None or not stop_event.is_set():
             now = time.monotonic()
             self.check_timeouts(now)
+            if self.backend_dispense is not None:
+                self.backend_dispense.tick()
             if self.port is None and now >= next_serial_attempt:
                 next_serial_attempt = now + config.RETRY_INTERVAL_SECONDS
                 try:
@@ -509,6 +519,10 @@ def main():
         )
         backend.start()
     gateway = Gateway(client, args.device, backend, payments_enabled=args.tls and args.coreiot)
+    if backend is not None:
+        from backend_dispense import BackendDispense
+        gateway.backend_dispense = BackendDispense(backend, gateway,
+            Path(__file__).resolve().parent / ".state" / "backend_dispense.sqlite3")
     client.on_connect = gateway.on_connect
     client.on_publish = gateway.on_publish
     client.on_disconnect = gateway.on_disconnect
@@ -532,6 +546,8 @@ def main():
         client.disconnect()
         if backend is not None:
             backend.stop()
+        if gateway.backend_dispense is not None:
+            gateway.backend_dispense.close()
         if gateway.port is not None:
             gateway.port.close()
 
