@@ -1,38 +1,55 @@
 #include <Arduino.h>
-#include <Wire.h>
-#include <VL53L0X.h>
+#include <Dispense.h>
+#include <EspNowLink.h>
+#include <ServoWeb.h>
+#include <StockSensor.h>
+#include <TrayServo.h>
+#include <esp_random.h>
 
-#define I2C_SDA 5
-#define I2C_SCL 4
+namespace {
 
-VL53L0X sensor;
+constexpr unsigned long sampleIntervalMs = 500;
+unsigned long lastSampleMs = 0;
+unsigned trayIndex = 0;
+vending::Packet stockPacket{};
+
+}  // namespace
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
-
-  Wire.begin(I2C_SDA, I2C_SCL);
-
-  sensor.setTimeout(500);
-  if (!sensor.init()) {
-    Serial.println("Khong tim thay VL53L0X! Kiem tra lai day noi.");
-    while (true) delay(1000);
-  }
-
-  sensor.startContinuous();  // do lien tuc, nhanh nhat co the
-  Serial.println("VL53L0X san sang.");
+  setupEspNow();
+  esp_fill_random(stockPacket.session, sizeof(stockPacket.session));
+  stockPacket.message = vending::Message::Stock;
+  setupTrayServos();
+  setupStockSensors();
+  setupDispense();
+  setupServoWeb();
+  lastSampleMs = millis() - sampleIntervalMs;
 }
 
 void loop() {
-  uint16_t distance = sensor.readRangeContinuousMillimeters();
-
-  if (sensor.timeoutOccurred()) {
-    Serial.println("Timeout!");
-  } else if (distance >= 8190) {
-    Serial.println("Ngoai tam do");
-  } else {
-    Serial.printf("Khoang cach: %u mm\n", distance);
+  serviceDispense();
+  vending::Packet incoming;
+  if (readEspNow(incoming) && incoming.message == vending::Message::Payment &&
+      memcmp(incoming.session, stockPacket.session, sizeof(stockPacket.session)) == 0) {
+    handlePayment(incoming);
+  }
+  // Finish an automatic cycle before a blocking sensor or HTTP read.
+  if (dispenseActive()) {
+    delay(1);
+    return;
   }
 
-  delay(100);
+  handleServoWeb();
+  if (millis() - lastSampleMs >= sampleIntervalMs) {
+    const auto stock = readStockStatus(trayIndex);
+    stockPacket.stock[trayIndex] = stock;
+    Serial.printf("Khay %u | stock=%s | servo=%s\n",
+                  trayIndex + 1, vending::stockName(stock), trayServoStatus(trayIndex));
+    trayIndex = (trayIndex + 1) % stockSensorCount();
+    if (trayIndex == 0) sendEspNow(stockPacket);
+    lastSampleMs = millis();
+  }
+  delay(1);
 }

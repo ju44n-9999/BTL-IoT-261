@@ -1,8 +1,10 @@
 #include <Arduino.h>
 #include <cJSON.h>
+#include <EspNowLink.h>
+#include <esp_random.h>
 #include "Config.h"
 
-const int trayCount = 3;
+using namespace vending;
 const int invalidDistance = -1;
 
 #if VENDING_DEMO
@@ -15,7 +17,17 @@ int distancesMm[trayCount];
 #else
 const bool demoMode = false;
 bool slaveOnline = false;
-int distancesMm[trayCount] = {invalidDistance, invalidDistance, invalidDistance};
+Packet slaveStock{};
+unsigned long lastStockMs = 0;
+
+struct PendingPayment {
+  char requestId[33]{};
+  Packet packet{};
+  unsigned long startedMs = 0;
+  unsigned long lastSendMs = 0;
+};
+
+PendingPayment pendingPayment;
 #endif
 
 char commandLine[256];
@@ -26,6 +38,8 @@ unsigned long lastTelemetryMs = 0;
 void addStatus(cJSON *message) {
   cJSON_AddBoolToObject(message, "slave_online", slaveOnline);
   cJSON_AddBoolToObject(message, "demo", demoMode);
+  cJSON *statuses = cJSON_AddArrayToObject(message, "tray_statuses");
+#if VENDING_DEMO
   cJSON *distances = cJSON_AddArrayToObject(message, "distances_mm");
   for (int distance : distancesMm) {
     if (slaveOnline && distance >= 0) {
@@ -33,11 +47,19 @@ void addStatus(cJSON *message) {
     } else {
       cJSON_AddItemToArray(distances, cJSON_CreateNull());
     }
+    const Stock stock = distance < 0 ? Stock::SensorError :
+                        (distance > 150 ? Stock::Empty : Stock::InStock);
+    cJSON_AddItemToArray(statuses, cJSON_CreateString(stockName(stock)));
   }
+#else
+  for (Stock stock : slaveStock.stock) {
+    cJSON_AddItemToArray(statuses, cJSON_CreateString(stockName(stock)));
+  }
+#endif
 }
 
 void sendMessage(cJSON *message) {
-  char line[256];
+  char line[512];
   if (cJSON_PrintPreallocated(message, line, sizeof(line), false)) {
     Serial.println(line);
   }
@@ -130,6 +152,132 @@ void handleDemoCommand(char *text) {
   }
 }
 
+void sendRpcError(const char *requestId, const char *error) {
+  cJSON *message = cJSON_CreateObject();
+  cJSON_AddStringToObject(message, "type", "rpc_result");
+  cJSON_AddStringToObject(message, "request_id", requestId);
+  cJSON *result = cJSON_AddObjectToObject(message, "result");
+  cJSON_AddBoolToObject(result, "ok", false);
+  cJSON_AddStringToObject(result, "error", error);
+  sendMessage(message);
+}
+
+#if !VENDING_DEMO
+void sendDispenseResult(const Packet &packet) {
+  const auto status = static_cast<Dispense>(packet.status);
+  const char *reason = nullptr;
+  const char *outcome = "rejected";
+  switch (status) {
+    case Dispense::Unknown: outcome = "unknown"; break;
+    case Dispense::ServoCycleCompleted: outcome = "servo_cycle_completed"; break;
+    case Dispense::Empty: reason = "empty"; break;
+    case Dispense::SensorError: reason = "sensor_error"; break;
+    case Dispense::ServoUnavailable: reason = "servo_unavailable"; break;
+    case Dispense::PaymentFailed: reason = "payment_failed"; break;
+    case Dispense::PaymentCancelled: reason = "payment_cancelled"; break;
+    case Dispense::StorageError: reason = "storage_error"; break;
+    case Dispense::OrderConflict: reason = "order_conflict"; break;
+    case Dispense::Busy: reason = "busy"; break;
+    default: return;
+  }
+
+  cJSON *message = cJSON_CreateObject();
+  cJSON_AddStringToObject(message, "type", "rpc_result");
+  cJSON_AddStringToObject(message, "request_id", pendingPayment.requestId);
+  cJSON *result = cJSON_AddObjectToObject(message, "result");
+  cJSON_AddBoolToObject(result, "ok", true);
+  cJSON_AddStringToObject(result, "order_id", packet.orderId);
+  cJSON_AddNumberToObject(result, "tray_id", packet.tray);
+  cJSON_AddStringToObject(result, "dispense_status", outcome);
+  if (reason) cJSON_AddStringToObject(result, "reason", reason);
+  sendMessage(message);
+  pendingPayment = PendingPayment{};
+}
+
+void serviceRadio() {
+  const unsigned long now = millis();
+  Packet packet;
+  if (readEspNow(packet)) {
+    if (packet.message == Message::Stock) {
+      bool valid = true;
+      for (Stock stock : packet.stock) {
+        if (stock != Stock::SensorError && stock != Stock::InStock && stock != Stock::Empty) valid = false;
+      }
+      if (valid) {
+        slaveStock = packet;
+        lastStockMs = now;
+        slaveOnline = true;
+      }
+    } else if (packet.message == Message::Dispense && pendingPayment.requestId[0] &&
+               packet.tray == pendingPayment.packet.tray &&
+               memcmp(packet.attempt, pendingPayment.packet.attempt, sizeof(packet.attempt)) == 0 &&
+               memcmp(packet.orderId, pendingPayment.packet.orderId, sizeof(packet.orderId)) == 0 &&
+               memcmp(packet.session, pendingPayment.packet.session, sizeof(packet.session)) == 0) {
+      sendDispenseResult(packet);
+    }
+  }
+
+  if (slaveOnline && now - lastStockMs >= radioTimeoutMs) slaveOnline = false;
+  if (!pendingPayment.requestId[0]) return;
+  if (now - pendingPayment.startedMs >= paymentTimeoutMs || !slaveOnline ||
+      memcmp(slaveStock.session, pendingPayment.packet.session, sizeof(slaveStock.session)) != 0) {
+    Packet unknown = pendingPayment.packet;
+    unknown.status = static_cast<uint8_t>(Dispense::Unknown);
+    sendDispenseResult(unknown);
+  } else if (now - pendingPayment.lastSendMs >= 400) {
+    sendEspNow(pendingPayment.packet);
+    pendingPayment.lastSendMs = now;
+  }
+}
+#endif
+
+void handlePaymentRpc(const char *requestId, const cJSON *params) {
+#if VENDING_DEMO
+  sendRpcError(requestId, "payment_disabled_in_demo");
+#else
+  const char *id = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "order_id"));
+  const auto *tray = cJSON_GetObjectItemCaseSensitive(params, "tray_id");
+  const char *status = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, "payment_status"));
+  if (!validOrderId(id) || !cJSON_IsNumber(tray) ||
+      tray->valuedouble < 1 || tray->valuedouble > trayCount ||
+      tray->valuedouble != tray->valueint || !status) {
+    sendRpcError(requestId, "invalid_payment");
+    return;
+  }
+  Payment payment;
+  if (strcmp(status, "paid") == 0) payment = Payment::Paid;
+  else if (strcmp(status, "failed") == 0) payment = Payment::Failed;
+  else if (strcmp(status, "cancelled") == 0) payment = Payment::Cancelled;
+  else {
+    sendRpcError(requestId, "invalid_payment");
+    return;
+  }
+  if (!slaveOnline) {
+    sendRpcError(requestId, "slave_offline");
+    return;
+  }
+  if (pendingPayment.requestId[0]) {
+    sendRpcError(requestId, "busy");
+    return;
+  }
+
+  Packet packet{};
+  packet.message = Message::Payment;
+  esp_fill_random(packet.attempt, sizeof(packet.attempt));
+  memcpy(packet.session, slaveStock.session, sizeof(packet.session));
+  strcpy(packet.orderId, id);
+  packet.tray = static_cast<uint8_t>(tray->valueint);
+  packet.status = static_cast<uint8_t>(payment);
+  if (!sendEspNow(packet)) {
+    sendRpcError(requestId, "radio_unavailable");
+    return;
+  }
+  memcpy(pendingPayment.requestId, requestId, sizeof(pendingPayment.requestId));
+  pendingPayment.packet = packet;
+  pendingPayment.startedMs = pendingPayment.lastSendMs = millis();
+#endif
+}
+
 void handleCommand() {
   if (strncmp(commandLine, "demo ", 5) == 0) {
     handleDemoCommand(commandLine + 5);
@@ -142,18 +290,19 @@ void handleCommand() {
   const char *method = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(command, "method"));
 
   if (type && strcmp(type, "rpc") == 0 && requestId && strlen(requestId) == 32 && method) {
-    cJSON *message = cJSON_CreateObject();
-    cJSON_AddStringToObject(message, "type", "rpc_result");
-    cJSON_AddStringToObject(message, "request_id", requestId);
-    cJSON *result = cJSON_AddObjectToObject(message, "result");
-    bool supported = strcmp(method, "getStatus") == 0;
-    cJSON_AddBoolToObject(result, "ok", supported);
-    if (supported) {
+    if (strcmp(method, "paymentResult") == 0) {
+      handlePaymentRpc(requestId, cJSON_GetObjectItemCaseSensitive(command, "params"));
+    } else if (strcmp(method, "getStatus") == 0) {
+      cJSON *message = cJSON_CreateObject();
+      cJSON_AddStringToObject(message, "type", "rpc_result");
+      cJSON_AddStringToObject(message, "request_id", requestId);
+      cJSON *result = cJSON_AddObjectToObject(message, "result");
+      cJSON_AddBoolToObject(result, "ok", true);
       addStatus(result);
+      sendMessage(message);
     } else {
-      cJSON_AddStringToObject(result, "error", "unsupported_method");
+      sendRpcError(requestId, "unsupported_method");
     }
-    sendMessage(message);
   }
 
   cJSON_Delete(command);
@@ -183,11 +332,16 @@ void setup() {
   Serial.begin(VENDING_SERIAL_BAUD);
 #if VENDING_DEMO
   resetDemo();
+#else
+  setupEspNow();
 #endif
   lastTelemetryMs = millis() - VENDING_TELEMETRY_INTERVAL_MS;
 }
 
 void loop() {
+#if !VENDING_DEMO
+  serviceRadio();
+#endif
   readCommands();
   unsigned long now = millis();
   if (Serial && now - lastTelemetryMs >= VENDING_TELEMETRY_INTERVAL_MS) {

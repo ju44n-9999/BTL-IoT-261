@@ -1,4 +1,4 @@
-"""Forward YoloUNO serial telemetry and status RPCs through the CoreIoT Gateway API."""
+"""Forward YoloUNO serial telemetry and status and payment RPCs through the CoreIoT Gateway API."""
 
 import argparse
 from dataclasses import dataclass
@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from queue import Empty, Full, Queue
+import re
 import sys
 from threading import Event, Thread
 import time
@@ -23,6 +24,10 @@ TELEMETRY_TOPIC = "v1/gateway/telemetry"
 RPC_TOPIC = "v1/gateway/rpc"
 SERIAL_FRAME_LIMIT = 512
 SERIAL_COMMAND_LIMIT = 255
+STOCK_STATUSES = ("in_stock", "empty", "sensor_error")
+PAYMENT_STATUSES = ("paid", "failed", "cancelled")
+DISPENSE_STATUSES = ("servo_cycle_completed", "rejected", "unknown")
+ORDER_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 DEMO_HELP = (
     "demo set <tray 1-3> <distance_mm 0-8189 | error>\n"
     "demo online <on | off>\n"
@@ -39,28 +44,56 @@ def telemetry_values(frame=None):
         "slave_online": slave_online,
         "demo": master_online and frame["demo"],
     }
-    distances = frame["distances_mm"] if master_online else [None] * 3
+    distances = frame.get("distances_mm", [None] * 3) if master_online else [None] * 3
+    statuses = frame.get("tray_statuses") if slave_online else None
     for tray_id, distance in enumerate(distances, start=1):
         if not slave_online:
             status = "offline"
+        elif statuses is not None:
+            status = statuses[tray_id - 1]
         elif distance is None:
             status = "sensor_error"
         else:
             status = "empty" if distance > config.EMPTY_THRESHOLD_MM else "in_stock"
+        if slave_online and status in ("empty", "in_stock") and distance is not None:
             values[f"tray{tray_id}_distance_mm"] = distance
         values[f"tray{tray_id}_status"] = status
     return values
 
 
 def valid_status(frame):
+    if type(frame.get("slave_online")) is not bool or type(frame.get("demo")) is not bool:
+        return False
     distances = frame.get("distances_mm")
-    return (
-        type(frame.get("slave_online")) is bool
-        and type(frame.get("demo")) is bool
-        and isinstance(distances, list)
-        and len(distances) == 3
-        and all(d is None or (type(d) is int and 0 <= d < 8190) for d in distances)
-    )
+    statuses = frame.get("tray_statuses")
+    if "distances_mm" in frame and (
+        not isinstance(distances, list)
+        or len(distances) != 3
+        or not all(d is None or (type(d) is int and 0 <= d < 8190) for d in distances)
+    ):
+        return False
+    if "tray_statuses" in frame:
+        return (
+            isinstance(statuses, list) and len(statuses) == 3
+            and all(status in STOCK_STATUSES for status in statuses)
+        )
+    # Compatibility with older demo telemetry and offline frames.
+    return distances is not None and (frame["demo"] or not frame["slave_online"])
+
+
+def payment_params(params):
+    if not isinstance(params, dict):
+        return None
+    order_id = params.get("order_id")
+    tray_id = params.get("tray_id")
+    status = params.get("payment_status")
+    if (
+        isinstance(order_id, str) and ORDER_ID.fullmatch(order_id)
+        and type(tray_id) is int and 1 <= tray_id <= 3
+        and status in PAYMENT_STATUSES
+    ):
+        return {"order_id": order_id, "tray_id": tray_id, "payment_status": status}
+    return None
 
 
 def json_object(raw):
@@ -94,12 +127,14 @@ class PendingRpc:
     cloud_id: int
     serial_id: str
     deadline: float
+    payment: dict | None = None
 
 
 class Gateway:
-    def __init__(self, client, device):
+    def __init__(self, client, device, payments_enabled=False):
         self.client = client
         self.device = device
+        self.payments_enabled = payments_enabled
         self.port = None
         self.partial_line = b""
         self.discard_line = False
@@ -151,9 +186,11 @@ class Gateway:
 
     def finish_rpc(self, result):
         if self.pending is not None:
-            cloud_id = self.pending.cloud_id
+            pending = self.pending
             self.pending = None
-            self.reply(cloud_id, result)
+            if pending.payment is not None:
+                result.update({key: pending.payment[key] for key in ("order_id", "tray_id")})
+            self.reply(pending.cloud_id, result)
 
     def on_message(self, client, userdata, message):
         if not self.registered or message.retain:
@@ -165,9 +202,19 @@ class Gateway:
         cloud_id = request.get("id")
         if type(cloud_id) is not int:
             return
-        if request.get("method") != "getStatus":
+        method = request.get("method")
+        if method not in ("getStatus", "paymentResult"):
             self.reply(cloud_id, {"ok": False, "error": "unsupported_method"})
             return
+        payment = None
+        if method == "paymentResult":
+            if not self.payments_enabled:
+                self.reply(cloud_id, {"ok": False, "error": "payment_requires_tls"})
+                return
+            payment = payment_params(request.get("params"))
+            if payment is None:
+                self.reply(cloud_id, {"ok": False, "error": "invalid_payment"})
+                return
         if self.port is None or self.telemetry is None:
             self.reply(cloud_id, {"ok": False, "error": "master_offline"})
             return
@@ -176,10 +223,13 @@ class Gateway:
                 self.reply(cloud_id, {"ok": False, "error": "busy"})
             return
 
-        # ponytail: one RPC at a time is enough for dashboard status queries.
         serial_id = uuid.uuid4().hex
-        command = {"type": "rpc", "request_id": serial_id, "method": "getStatus"}
-        self.pending = PendingRpc(cloud_id, serial_id, time.monotonic() + config.RPC_TIMEOUT_SECONDS)
+        command = {"type": "rpc", "request_id": serial_id, "method": method}
+        timeout = config.RPC_TIMEOUT_SECONDS
+        if payment is not None:
+            command["params"] = payment
+            timeout = config.PAYMENT_TIMEOUT_SECONDS
+        self.pending = PendingRpc(cloud_id, serial_id, time.monotonic() + timeout, payment)
         self.write_serial(json.dumps(command))
 
     def write_serial(self, command):
@@ -206,13 +256,24 @@ class Gateway:
                 self.finish_rpc({"ok": False, "error": "master_timeout"})
                 return
             result = frame.get("result")
-            if (
-                frame.get("request_id") == self.pending.serial_id
-                and isinstance(result, dict)
-                and result.get("ok") is True
-                and valid_status(result)
-            ):
-                self.finish_rpc({"ok": True, **telemetry_values(result)})
+            if frame.get("request_id") != self.pending.serial_id or not isinstance(result, dict):
+                return
+            if result.get("ok") is False and isinstance(result.get("error"), str):
+                self.finish_rpc({"ok": False, "error": result["error"]})
+            elif result.get("ok") is True:
+                payment = self.pending.payment
+                if payment is None and valid_status(result):
+                    self.finish_rpc({"ok": True, **telemetry_values(result)})
+                elif (
+                    payment is not None
+                    and result.get("order_id") == payment["order_id"]
+                    and type(result.get("tray_id")) is int and result["tray_id"] == payment["tray_id"]
+                    and result.get("dispense_status") in DISPENSE_STATUSES
+                ):
+                    reply = {"ok": True, "dispense_status": result["dispense_status"]}
+                    if isinstance(result.get("reason"), str):
+                        reply["reason"] = result["reason"]
+                    self.finish_rpc(reply)
 
     def read_serial(self):
         try:
@@ -336,7 +397,7 @@ def main():
     if args.tls:
         client.tls_set()
 
-    gateway = Gateway(client, args.device)
+    gateway = Gateway(client, args.device, payments_enabled=args.tls)
     client.on_connect = gateway.on_connect
     client.on_publish = gateway.on_publish
     client.on_disconnect = gateway.on_disconnect

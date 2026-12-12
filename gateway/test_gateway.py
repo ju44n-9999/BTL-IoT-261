@@ -106,3 +106,72 @@ class GatewayTest(unittest.TestCase):
         self.assertTrue(values["demo"])
         self.assertEqual(values["tray2_distance_mm"], 149)
         self.assertEqual(values["tray2_status"], "in_stock")
+
+    def test_live_status_uses_slave_classification(self):
+        mqtt = Mock()
+        mqtt.publish.return_value = SimpleNamespace(rc=0)
+        gateway = Gateway(mqtt, "vending-machine-01")
+        gateway.registered = True
+
+        frame = {
+            "type": "telemetry", "demo": False, "slave_online": True,
+            "tray_statuses": ["in_stock", "empty", "sensor_error"],
+            "distances_mm": [151, 100, None],
+        }
+        for slave_online, expected in (
+            (True, ["in_stock", "empty", "sensor_error"]),
+            (False, ["offline", "offline", "offline"]),
+        ):
+            gateway.handle_line(json.dumps({**frame, "slave_online": slave_online}))
+            payload = json.loads(mqtt.publish.call_args.args[1])
+            values = payload[gateway.device][0]["values"]
+            self.assertEqual([values[f"tray{i}_status"] for i in range(1, 4)], expected)
+
+        mqtt.publish.reset_mock()
+        gateway.handle_line(json.dumps({**frame, "tray_statuses": ["in_stock"]}))
+        mqtt.publish.assert_not_called()
+
+    def test_payment_rpc_relays_params_and_matches_order(self):
+        mqtt = Mock()
+        mqtt.publish.return_value = SimpleNamespace(rc=0)
+        gateway = Gateway(mqtt, "vending-machine-01")
+        gateway.registered = True
+        gateway.port = Mock()
+        gateway.port.write.side_effect = len
+        gateway.telemetry = {"slave_online": True, "demo": False}
+        params = {"order_id": "ORD-42", "tray_id": 2, "payment_status": "paid"}
+        request = {"device": gateway.device, "data": {"id": 42, "method": "paymentResult", "params": params}}
+
+        def deliver():
+            gateway.on_message(mqtt, None, SimpleNamespace(payload=json.dumps(request), retain=False))
+
+        deliver()
+        gateway.port.write.assert_not_called()
+        self.assertEqual(json.loads(mqtt.publish.call_args.args[1])["data"]["error"], "payment_requires_tls")
+
+        gateway.payments_enabled = True
+        request["data"]["params"] = {**params, "tray_id": True}
+        deliver()
+        gateway.port.write.assert_not_called()
+        self.assertEqual(json.loads(mqtt.publish.call_args.args[1])["data"]["error"], "invalid_payment")
+
+        request["data"]["params"] = params
+        deliver()
+        command = json.loads(gateway.port.write.call_args.args[0])
+        self.assertEqual(command["method"], "paymentResult")
+        self.assertEqual(command["params"], params)
+        result = {"ok": True, "order_id": "ORD-42", "tray_id": 2, "dispense_status": "servo_cycle_completed"}
+        frame = {"type": "rpc_result", "request_id": command["request_id"], "result": result}
+        gateway.handle_line(json.dumps({**frame, "result": {**result, "order_id": "wrong"}}))
+        self.assertIsNotNone(gateway.pending)
+        gateway.handle_line(json.dumps(frame))
+        self.assertEqual(
+            json.loads(mqtt.publish.call_args.args[1]), {"device": gateway.device, "id": 42, "data": result}
+        )
+        self.assertIsNone(gateway.pending)
+
+        deliver()
+        gateway.check_timeouts(gateway.pending.deadline)
+        self.assertEqual(json.loads(mqtt.publish.call_args.args[1])["data"], {
+            "ok": False, "error": "master_timeout", "order_id": "ORD-42", "tray_id": 2,
+        })
