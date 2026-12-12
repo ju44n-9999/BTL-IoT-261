@@ -8,12 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.metrics import metrics
-from app.integrations.mqtt.schemas import ControlStatus, DispenseResultMessage, OtaProgressMessage, SensorTelemetry
+from app.integrations.mqtt.schemas import CommandAck, ControlStatus, DispenseResultMessage, OtaProgressMessage, SensorTelemetry
 from app.integrations.mqtt.topics import parse_topic
 from app.models import Device, Machine, ProcessedMessage, Telemetry
 from app.repositories.store import get_device_by_code, get_machine, get_slot
 from app.services.alert_service import cooldown, ensure_alert
-from app.services.dispense_service import ApplyOutcome, apply_ack, apply_result, publish_result_ack
+from app.services.dispense_service import ApplyOutcome, apply_ack, apply_result
 from app.services.events import emit
 from app.services.firmware_service import apply_ota_progress
 from app.services.outbox_service import enqueue_sync
@@ -32,28 +32,36 @@ async def handle_message(session: AsyncSession, topic: str, payload: dict) -> Ap
     if not isinstance(payload, dict):
         metrics.incr("mqtt_invalid")
         return None
+    # Results are idempotent by the locked machine/command, not transient message_id.
+    # Validate before duplicate handling so an invalid machine cannot elicit an ACK.
+    if kind in {"control/ack", "control/result"}:
+        try:
+            message = (CommandAck if kind == "control/ack" else DispenseResultMessage).model_validate(payload)
+        except ValidationError:
+            metrics.incr("mqtt_invalid")
+            log.warning("invalid command message", extra={"fields": {"event_type": "mqtt_invalid_payload", "topic": topic}})
+            return None
+        if message.machine_id != machine_code:
+            metrics.incr("mqtt_invalid")
+            log.warning("topic and payload machine mismatch", extra={"fields": {"event_type": "mqtt_machine_mismatch", "topic": topic}})
+            return None
+        if kind == "control/ack":
+            await apply_ack(session, message.model_dump(mode="json"))
+            return None
+        outcome = await apply_result(session, message.model_dump(mode="json"))
+        if outcome.transaction_id is not None:
+            outcome.result_command_id = message.command_id
+        return outcome
     message_id = payload.get("message_id")
     if isinstance(message_id, str) and message_id:
         if not await _reserve_message(session, message_id, topic):
             metrics.incr("mqtt_duplicate")
-            if kind == "control/result" and payload.get("command_id"):
-                await publish_result_ack(machine_code, str(payload["command_id"]))
             return None
     try:
         if kind == "sensor/telemetry":
             await _sensor(session, machine_code, payload)
         elif kind == "control/status":
             await _control_status(session, machine_code, payload)
-        elif kind == "control/ack":
-            await apply_ack(session, payload)
-        elif kind == "control/result":
-            message = DispenseResultMessage.model_validate(payload)
-            if message.machine_id != machine_code:
-                metrics.incr("mqtt_invalid")
-                return None
-            outcome = await apply_result(session, message.model_dump(mode="json"))
-            await publish_result_ack(machine_code, message.command_id)
-            return outcome
         elif kind == "control/ota":
             progress = OtaProgressMessage.model_validate(payload)
             if progress.machine_id != machine_code:

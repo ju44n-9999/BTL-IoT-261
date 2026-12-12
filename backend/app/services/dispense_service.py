@@ -11,7 +11,7 @@ from app.core.logging import command_id_var, get_logger, machine_id_var, transac
 from app.core.metrics import metrics
 from app.integrations.mqtt.topics import command_topic, result_ack_topic
 from app.integrations.transport import hub
-from app.models import Device, DeviceCommand, DispenseTransaction, Machine, Product, Slot
+from app.models import Device, DeviceCommand, DispenseTransaction, Machine, Product, Slot, PurchaseOrder
 from app.repositories.store import get_machine, maybe_for_update
 from app.services.alert_service import cooldown, ensure_alert
 from app.services.audit_service import write_audit
@@ -29,6 +29,7 @@ class ApplyOutcome:
         self.transaction_id = transaction_id
         self.analyze = analyze
         self.machine_code = machine_code
+        self.result_command_id: str | None = None
 
 
 async def request_dispense(
@@ -283,10 +284,36 @@ async def cancel_dispense(session: AsyncSession, transaction_id: uuid.UUID, acto
     return tx
 
 
+async def _locked_transaction(session: AsyncSession, statement, machine_code=None):
+    candidate = await session.scalar(statement)
+    if candidate is None:
+        log.warning("message for unknown command", extra={"fields": {"event_type": "dispense_unknown_command"}})
+        return None
+    machine = await session.get(Machine, candidate.machine_id)
+    if machine is None or (machine_code is not None and machine.machine_code != machine_code):
+        log.warning("command owner does not match message machine", extra={"fields": {
+            "event_type": "dispense_machine_mismatch", "command_id": candidate.command_id,
+            "machine_id": machine_code}})
+        return None
+    # Keep the same lock order as checkout: machine -> slot -> transaction -> order.
+    await session.scalar(maybe_for_update(session, select(Machine).where(Machine.id == candidate.machine_id)))
+    await session.scalar(maybe_for_update(session, select(Slot).where(Slot.id == candidate.slot_id)))
+    return await session.scalar(maybe_for_update(session, statement).execution_options(populate_existing=True))
+
+
+async def _sync_payment(session: AsyncSession, tx: DispenseTransaction):
+    from app.services.payment_service import sync_order
+    await session.flush()
+    orders = (await session.scalars(maybe_for_update(session, select(PurchaseOrder).where(
+        PurchaseOrder.dispense_transaction_id == tx.id)).execution_options(populate_existing=True))).all()
+    for order in orders:
+        await sync_order(session, order)
+
+
 async def apply_ack(session: AsyncSession, payload: dict) -> None:
-    tx = await session.scalar(select(DispenseTransaction).where(DispenseTransaction.command_id == payload["command_id"]))
+    tx = await _locked_transaction(session, select(DispenseTransaction).where(DispenseTransaction.command_id == payload["command_id"]), payload.get("machine_id"))
     command = await _command(session, payload["command_id"])
-    if tx is None or command is None:
+    if tx is None or command is None or command.machine_id != tx.machine_id:
         log.warning("ack for unknown command", extra={"fields": {"event_type": "dispense_unknown_ack", "command_id": payload["command_id"]}})
         return
     now = utcnow()
@@ -303,6 +330,7 @@ async def apply_ack(session: AsyncSession, payload: dict) -> None:
         tx.failure_reason = "DEVICE_REJECTED"
         tx.completed_at = now
         command.status = "FAILED"
+        await _sync_payment(session, tx)
         return
     if tx.status in {"TIMEOUT", "UNKNOWN", "CANCELLED", "FAILED", "SUCCESS", "IN_PROGRESS"}:
         log.info(
@@ -312,17 +340,58 @@ async def apply_ack(session: AsyncSession, payload: dict) -> None:
 
 
 async def apply_result(session: AsyncSession, payload: dict) -> ApplyOutcome:
-    tx = await session.scalar(select(DispenseTransaction).where(DispenseTransaction.command_id == payload["command_id"]))
+    tx = await _locked_transaction(session, select(DispenseTransaction).where(DispenseTransaction.command_id == payload["command_id"]), payload.get("machine_id"))
     if tx is None:
         log.warning("result for unknown command", extra={"fields": {"event_type": "dispense_unknown_result"}})
         return ApplyOutcome()
     machine = await session.get(Machine, tx.machine_id)
     reported = payload["status"]
+    if reported == "SIMULATED_SUCCESS":
+        order = await session.scalar(select(PurchaseOrder).where(PurchaseOrder.dispense_transaction_id == tx.id))
+        if tx.status == "SIMULATED_SUCCESS":
+            return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
+        if tx.status in {"PENDING", "DISPATCHED", "IN_PROGRESS", "TIMEOUT", "UNKNOWN"}:
+            permitted = order is not None and order.sandbox and order.payment_status == "PAID" and order.refund_status == "NONE"
+            tx.status = "SIMULATED_SUCCESS" if permitted else "UNKNOWN"
+            tx.failure_reason = "SIMULATED_SUCCESS" if permitted else "SIMULATION_REQUIRES_REVIEW"
+            tx.result_payload = _jsonable(payload)
+            tx.completed_at = utcnow()
+            command = await _command(session, tx.command_id)
+            if permitted and command is not None:
+                command.status = "COMPLETED"
+                command.completed_at = tx.completed_at
+            await _sync_payment(session, tx)
+            await _emit_terminal(session, tx, tx.status)
+        return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
+    unverified = reported == "SUCCESS" and payload.get("drop_detected") is not True
+    if unverified:
+        reason = "MISSING_DROP_EVIDENCE"
+        if tx.status == "UNKNOWN" and tx.failure_reason == reason:
+            return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
+        if tx.status in {"PENDING", "DISPATCHED", "IN_PROGRESS", "TIMEOUT", "UNKNOWN"}:
+            tx.status = "UNKNOWN"
+            tx.failure_reason = reason
+            tx.result_payload = _jsonable(payload)
+            tx.completed_at = utcnow()
+            await _sync_payment(session, tx)
+            await _emit_terminal(session, tx, "UNKNOWN")
+        return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
+    if reported == "SUCCESS":
+        order = await session.scalar(select(PurchaseOrder).where(PurchaseOrder.dispense_transaction_id == tx.id))
+        if order is not None and order.payment_status != "PAID":
+            if tx.status != "SUCCESS":
+                tx.status = "UNKNOWN"
+                tx.failure_reason = "INVALID_PAYMENT_STATE"
+                tx.result_payload = _jsonable(payload)
+                tx.completed_at = utcnow()
+                await _sync_payment(session, tx)
+            return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
     if tx.status == reported and (reported != "SUCCESS" or tx.stock_decremented):
         return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
     if tx.status == "SUCCESS":
-        if not tx.stock_decremented:
+        if reported == "SUCCESS" and payload.get("drop_detected") is True and not tx.stock_decremented:
             await _mark_success(session, tx, machine, payload)
+            await _sync_payment(session, tx)
             return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
         return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
     if reported == "SUCCESS" and tx.failure_reason == "PUBLISH_FAILED":
@@ -330,18 +399,21 @@ async def apply_result(session: AsyncSession, payload: dict) -> ApplyOutcome:
         tx.failure_reason = "CONFLICT_PUBLISH_FAILED"
         tx.result_payload = payload
         tx.completed_at = utcnow()
+        await _sync_payment(session, tx)
         return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
     if reported == "SUCCESS":
-        if tx.status not in {"FAILED", "CANCELLED", "TIMEOUT", "UNKNOWN", "DISPATCHED", "IN_PROGRESS", "PENDING"}:
+        if tx.status not in {"FAILED", "CANCELLED", "TIMEOUT", "UNKNOWN", "DISPATCHED", "IN_PROGRESS", "PENDING", "SIMULATED_SUCCESS"}:
             return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
         if not can_transition(tx.status, "SUCCESS") and tx.status not in {"FAILED", "CANCELLED", "TIMEOUT", "UNKNOWN"}:
             return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
         await _mark_success(session, tx, machine, payload)
+        await _sync_payment(session, tx)
         return ApplyOutcome(tx.id, True, machine.machine_code if machine else None)
     if reported == "FAILED":
         if not can_transition(tx.status, "FAILED") and tx.status != "FAILED":
             return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
         await _mark_failed(session, tx, machine, payload)
+        await _sync_payment(session, tx)
         return ApplyOutcome(tx.id, True, machine.machine_code if machine else None)
     return ApplyOutcome(tx.id, False, machine.machine_code if machine else None)
 
@@ -415,7 +487,7 @@ async def reconcile_manual(
 ) -> DispenseTransaction:
     if outcome not in {"SUCCESS", "FAILED"}:
         raise AppError("INVALID_OUTCOME", "Outcome must be SUCCESS or FAILED", 400)
-    tx = await session.get(DispenseTransaction, transaction_id)
+    tx = await _locked_transaction(session, select(DispenseTransaction).where(DispenseTransaction.id == transaction_id))
     if tx is None:
         raise AppError("TRANSACTION_NOT_FOUND", "Transaction not found", 404)
     if tx.status not in {"TIMEOUT", "UNKNOWN"}:
@@ -426,6 +498,7 @@ async def reconcile_manual(
         await _mark_success(session, tx, machine, payload)
     else:
         await _mark_failed(session, tx, machine, payload)
+    await _sync_payment(session, tx)
     await write_audit(
         session,
         actor_label=actor,

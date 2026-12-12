@@ -14,6 +14,7 @@ export function dispenseStatus(status: string): string {
     PENDING: t("Chờ gửi"),
     DISPATCHED: t("Đã gửi"),
     IN_PROGRESS: t("Đang xuất"),
+    SIMULATED_SUCCESS: t("Mô phỏng nhả hàng thành công"),
     SUCCESS: t("Thành công"),
     FAILED: t("Thất bại"),
     TIMEOUT: t("Hết giờ"),

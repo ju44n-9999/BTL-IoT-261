@@ -26,7 +26,7 @@ async def load(body,session):
 
 async def view(session,order):
     data=await service.order_view(session,order)
-    return {key:data[key] for key in ('product_name','amount','currency','reference','machine_id','slot_code','status','payment_status','expires_at','dispense_status')}
+    return {key:data[key] for key in ('product_name','amount','currency','reference','machine_id','slot_code','status','payment_status','expires_at','dispense_status','dispense_failure_reason')}
 
 @router.post('/preview')
 async def preview(body:LinkIn,session:AsyncSession=Depends(get_db)):

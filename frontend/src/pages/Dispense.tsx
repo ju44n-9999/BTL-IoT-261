@@ -1,3 +1,4 @@
+import { ReconcileDispense } from "../components/ReconcileDispense";
 import { requestId } from "../api";
 import { t, useLanguage } from "../i18n";
 import { useEffect, useState } from "react";
@@ -144,6 +145,9 @@ export function DispensePage() {
               <li><i /><div><strong>{t("Trạng thái hiện tại")}</strong><small>{dispenseStatus(detail.status)}</small></div></li>
               {detail.completed_at ? <li><i /><div><strong>{t("Đã ghi nhận kết quả")}</strong><small>{when(detail.completed_at)}</small><p>{detail.stock_decremented ? t("Đã cập nhật số lượng trong kho.") : t("Số lượng trong kho chưa thay đổi.")}</p></div></li> : null}
             </ul>
+            <ReconcileDispense key={detail.transaction_id} transactionId={detail.transaction_id} status={detail.status}
+              description={`${detail.transaction_code} · ${detail.machine_code} / ${detail.slot_code}`} disabled={busy}
+              onComplete={async updated => { setDetail(updated); await load(machine); }} />
             <button className="btn btn-ghost" type="button" onClick={() => setDetail(null)}>{t("Đóng")}</button>
           </aside>
         </div>

@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import asyncio
 from collections.abc import AsyncIterator
 
@@ -66,12 +67,21 @@ async def reset_engine() -> None:
     _sessionmaker = None
 
 
-async def get_db() -> AsyncIterator[AsyncSession]:
-    maker = get_sessionmaker()
+@asynccontextmanager
+async def sqlite_write_guard():
     hold_lock = get_engine().dialect.name == "sqlite"
     if hold_lock:
         await _sqlite_request_lock.acquire()
     try:
+        yield
+    finally:
+        if hold_lock:
+            _sqlite_request_lock.release()
+
+
+async def get_db() -> AsyncIterator[AsyncSession]:
+    maker = get_sessionmaker()
+    async with sqlite_write_guard():
         async with maker() as session:
             try:
                 yield session
@@ -79,6 +89,3 @@ async def get_db() -> AsyncIterator[AsyncSession]:
             except Exception:
                 await session.rollback()
                 raise
-    finally:
-        if hold_lock:
-            _sqlite_request_lock.release()

@@ -14,7 +14,7 @@ class PurchaseOrder(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_order_amount"),
         CheckConstraint("method = 'BANK_TRANSFER' AND currency = 'VND' AND sandbox = true", name="ck_order_sandbox_method"),
-        CheckConstraint("status IN ('WAITING_PAYMENT','PAID','DISPENSING','COMPLETED','EXPIRED','CANCELLED','REVIEW_REQUIRED','REFUND_REQUIRED','REFUNDED')", name="ck_order_status"),
+        CheckConstraint("status IN ('WAITING_PAYMENT','PAID','DISPENSING','COMPLETED','EXPIRED','CANCELLED','REVIEW_REQUIRED','REFUND_REQUIRED','REFUNDED','SIMULATED_COMPLETED')", name="ck_order_status"),
         CheckConstraint("payment_status IN ('UNPAID','PAID')", name="ck_order_payment"),
         CheckConstraint("refund_status IN ('NONE','REQUIRED','REFUNDED')", name="ck_order_refund"),
         Index("uq_purchase_waiting_machine", "machine_id", unique=True,

@@ -146,7 +146,7 @@ class DispenseTransaction(Base):
     __tablename__ = "dispense_transactions"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING', 'DISPATCHED', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED', 'UNKNOWN')",
+            "status IN ('PENDING', 'DISPATCHED', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'TIMEOUT', 'CANCELLED', 'UNKNOWN', 'SIMULATED_SUCCESS')",
             name="ck_dispense_status",
         ),
         Index(
@@ -164,7 +164,7 @@ class DispenseTransaction(Base):
     machine_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("machines.id"), index=True, nullable=False)
     slot_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("slots.id"), index=True, nullable=False)
     product_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("products.id"), nullable=True)
-    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

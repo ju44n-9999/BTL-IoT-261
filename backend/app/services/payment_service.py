@@ -66,6 +66,7 @@ async def order_view(session: AsyncSession, order: PurchaseOrder) -> dict:
         "qr_svg_url": f"/api/v1/orders/{order.id}/qr.svg",
         "status": order.status, "payment_status": order.payment_status, "refund_status": order.refund_status,
         "dispense_transaction_id": order.dispense_transaction_id, "dispense_status": tx.status if tx else None,
+        "dispense_failure_reason": tx.failure_reason if tx else None,
         "revision": order.revision, "expires_at": order.expires_at, "created_at": order.created_at,
     }
 
@@ -81,7 +82,7 @@ async def queue_display(session: AsyncSession, order: PurchaseOrder, *, initial=
         "revision": order.revision, "sandbox": True, "payment_method": "BANK_TRANSFER",
         "amount": int(order.amount), "currency": "VND", "reference": order.reference,
         "status": order.status, "payment_status": order.payment_status, "refund_status": order.refund_status,
-        "dispense_status": view["dispense_status"], "expires_at": ensure_utc(order.expires_at).isoformat(),
+        "dispense_status": view["dispense_status"], "dispense_failure_reason": view["dispense_failure_reason"], "expires_at": ensure_utc(order.expires_at).isoformat(),
         "show_qr": action == "DISPLAY_PAYMENT_QR", "issued_at": utcnow().isoformat(),
     }
     if payload["show_qr"]:
@@ -215,6 +216,8 @@ async def sync_order(session: AsyncSession, order: PurchaseOrder) -> None:
         order.status = "REVIEW_REQUIRED" if order.refund_status == "REFUNDED" else "COMPLETED"
         if order.refund_status != "REFUNDED":
             order.refund_status = "NONE"
+    elif tx.status == "SIMULATED_SUCCESS":
+        order.status = "SIMULATED_COMPLETED" if order.sandbox and order.payment_status == "PAID" and order.refund_status == "NONE" else "REVIEW_REQUIRED"
     elif tx.status in {"TIMEOUT", "UNKNOWN", "CANCELLED"} or (tx.status == "FAILED" and tx.failure_reason == "PUBLISH_FAILED"):
         order.status = "REVIEW_REQUIRED"
     elif tx.status == "FAILED":

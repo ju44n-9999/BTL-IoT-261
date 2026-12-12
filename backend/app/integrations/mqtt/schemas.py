@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 
 class MqttModel(BaseModel):
@@ -55,15 +55,15 @@ class CommandAck(MqttModel):
     command_id: str
     machine_id: str
     status: Literal["ACK"] = "ACK"
-    accepted: bool = True
+    accepted: StrictBool
     message_id: str | None = None
 
 
 class DispenseResultMessage(MqttModel):
     command_id: str
     machine_id: str
-    status: Literal["SUCCESS", "FAILED"]
-    drop_detected: bool | None = None
+    status: Literal["SUCCESS", "FAILED", "SIMULATED_SUCCESS"]
+    drop_detected: StrictBool | None = None
     duration_ms: int | None = Field(default=None, ge=0)
     motor_current_ma: float | None = None
     failure_reason: str | None = None

@@ -232,7 +232,7 @@ export type PurchaseOrder = {
   id: string; code: string; sandbox: boolean; method: string; machine_id: string; slot_code: string;
   product_name: string; amount: number; currency: string; reference: string; qr_text: string; qr_svg_url: string;
   status: string; payment_status: string; refund_status: string; dispense_transaction_id: string | null;
-  dispense_status: string | null; revision: number; expires_at: string; created_at: string;
+  dispense_status: string | null; dispense_failure_reason?: string | null; revision: number; expires_at: string; created_at: string;
 };
 export type SandboxTransfer = {
   id: string; transfer_id: string; order_id: string; amount: number; reference: string; status: string;

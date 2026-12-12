@@ -35,6 +35,7 @@ class OrderOut(BaseModel):
     refund_status: str
     dispense_transaction_id: UUID | None
     dispense_status: str | None
+    dispense_failure_reason: str | None = None
     revision: int
     expires_at: datetime
     created_at: datetime

@@ -14,6 +14,7 @@ _DISPENSE = {
     "UNKNOWN": {"SUCCESS", "FAILED"},
     "CANCELLED": {"SUCCESS", "FAILED"},
     "FAILED": {"SUCCESS", "UNKNOWN"},
+    "SIMULATED_SUCCESS": {"SUCCESS", "FAILED"},
     "SUCCESS": set(),
 }
 

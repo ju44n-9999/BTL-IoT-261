@@ -438,5 +438,22 @@
   "Cần nhập lại số lượng thực tế khi đổi sản phẩm.": "Enter the counted stock when changing the product.",
   "Chọn máy hiển thị": "Select machine to display",
   "Sẵn sàng nhận câu hỏi": "Ready for your question",
-  "Bạn muốn kiểm tra điều gì?": "What would you like to check?"
+  "Bạn muốn kiểm tra điều gì?": "What would you like to check?",
+  "Xác nhận đã trả hàng": "Confirm product delivered",
+  "Xác nhận cấp hàng thành công": "Confirm successful dispensing",
+  "Thao tác này ghi nhận kết quả và cập nhật tồn kho, không gửi lại lệnh mở máy.": "This records the outcome and updates inventory without dispensing again.",
+  "Ghi chú xác minh": "Verification note",
+  "Tôi đã kiểm tra và xác nhận khách đã nhận sản phẩm.": "I have checked and confirmed the customer received the product.",
+  "Xác nhận thành công": "Confirm success",
+  "Đang lưu…": "Saving…",
+  "Đã xác nhận sản phẩm được trả thành công.": "Product delivery confirmed.",
+  "Đã lưu xác nhận. Hãy tải lại trang để cập nhật dữ liệu.": "Confirmation saved. Reload the page to update the data.",
+  "Chưa thể lưu xác nhận. Vui lòng thử lại.": "Could not save confirmation. Please try again.",
+  "Lịch sử thanh toán": "Payment history",
+  "Tạo đơn hàng": "Create order",
+  "Đơn hàng": "Orders",
+  "Mô phỏng nhả hàng thành công": "Simulated dispensing succeeded",
+  "Chưa có xác nhận sản phẩm rơi": "Product drop has not been confirmed",
+  "Đã hoàn tất mô phỏng": "Simulation completed",
+  "Đã hoàn tất mô phỏng. Bạn có thể tiếp tục mua hàng.": "Simulation completed. You can continue shopping."
 }
