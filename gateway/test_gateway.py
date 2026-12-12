@@ -78,6 +78,7 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(args.backend_device_id, "VENDO_01-SENSOR")
 
     @unittest.skipUnless(hasattr(os, "openpty"), "requires a Unix pseudo-terminal")
+    @patch("config.EMPTY_THRESHOLD_MM", 151)
     def test_serial_telemetry_and_cloud_rpc(self):
         master, tty = os.openpty()
         self.addCleanup(os.close, master)
@@ -194,6 +195,49 @@ class GatewayTest(unittest.TestCase):
         mqtt.publish.reset_mock()
         gateway.handle_line(json.dumps({**frame, "tray_statuses": ["in_stock"]}))
         mqtt.publish.assert_not_called()
+
+    def test_servo_rpc_requires_tls_and_confirms_requested_tray_and_state(self):
+        mqtt = Mock()
+        mqtt.publish.return_value = SimpleNamespace(rc=0)
+        gateway = Gateway(mqtt, "cloud-01")
+        gateway.registered = True
+        gateway.port = Mock()
+        gateway.port.write.side_effect = len
+        frame = {"type": "telemetry", "demo": False, "slave_online": True,
+                 "tray_statuses": ["in_stock", "empty", "in_stock"], "servo_states": [0, 0, 0]}
+        gateway.handle_line(json.dumps(frame))
+        params = {"tray_id": 2, "open": True}
+
+        def deliver(rpc_params):
+            payload = {"device": gateway.device, "data": {"id": 42, "method": "setServo", "params": rpc_params}}
+            gateway.on_message(mqtt, None, SimpleNamespace(payload=json.dumps(payload), retain=False))
+
+        def last_data():
+            return json.loads(mqtt.publish.call_args.args[1])["data"]
+
+        deliver(params)
+        self.assertEqual(last_data()["error"], "servo_requires_tls")
+        gateway.servo_enabled = True
+        deliver({"tray_id": 2, "open": 1})
+        self.assertEqual(last_data()["error"], "invalid_servo")
+        gateway.port.write.assert_not_called()
+
+        deliver(params)
+        command = json.loads(gateway.port.write.call_args.args[0])
+        self.assertEqual((command["method"], command["params"]), ("setServo", params))
+        response = {"type": "rpc_result", "request_id": command["request_id"]}
+        gateway.handle_line(json.dumps({**response, "result": {"ok": True, **params, "tray_id": 1}}))
+        self.assertIsNotNone(gateway.pending)
+        gateway.handle_line(json.dumps({**response, "result": {"ok": True, **params}}))
+        self.assertEqual(last_data(), {"ok": True, **params})
+
+        for frame_update, expected in (({"servo_states": [0, 1, 0]}, 1),
+                                       ({"servo_states": [0, 0, 0]}, 0),
+                                       ({"slave_online": False}, -1)):
+            gateway.handle_line(json.dumps({**frame, **frame_update}))
+            values = json.loads(mqtt.publish.call_args.args[1])[gateway.device][0]["values"]
+            self.assertEqual(values["tray2_servo"], expected)
+            self.assertEqual(values["tray2_servo_online"], expected >= 0)
 
     def test_payment_rpc_relays_params_and_matches_order(self):
         mqtt = Mock()

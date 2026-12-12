@@ -8,10 +8,15 @@ namespace vending {
 constexpr uint8_t radioChannel = 6;
 constexpr unsigned trayCount = 3;
 constexpr unsigned orderIdSize = 33;
-constexpr unsigned radioTimeoutMs = 5000;
+constexpr unsigned stockHeartbeatMs = 5000;
+constexpr unsigned radioTimeoutMs = 8000;
 constexpr unsigned paymentTimeoutMs = 4500;
+constexpr unsigned servoTimeoutMs = 2000;
+// Stock status: bit 6 marks servo telemetry, bits 0–2 are open, bits 3–5 are available.
+constexpr uint8_t servoTelemetry = 0x40;
 
-enum class Message : uint8_t { Stock = 1, Payment, Dispense };
+enum class Message : uint8_t { Stock = 1, Payment, Dispense, ServoSet, ServoResult };
+enum class ServoResult : uint8_t { Closed, Open, Unavailable, Busy };
 enum class Stock : uint8_t { SensorError, InStock, Empty };
 enum class Payment : uint8_t { Paid = 1, Failed, Cancelled };
 enum class Dispense : uint8_t {

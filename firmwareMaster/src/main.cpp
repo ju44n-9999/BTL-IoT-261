@@ -28,14 +28,15 @@ bool slaveOnline = false;
 Packet slaveStock{};
 unsigned long lastStockMs = 0;
 
-struct PendingPayment {
+struct PendingRadioRpc {
   char requestId[33]{};
   Packet packet{};
   unsigned long startedMs = 0;
   unsigned long lastSendMs = 0;
 };
 
-PendingPayment pendingPayment;
+PendingRadioRpc pendingPayment;
+PendingRadioRpc pendingServo;
 #endif
 
 char commandLine[256];
@@ -100,6 +101,14 @@ void addStatus(cJSON *message) {
 #else
   for (Stock stock : slaveStock.stock) {
     cJSON_AddItemToArray(statuses, cJSON_CreateString(stockName(stock)));
+  }
+  if (slaveStock.status & servoTelemetry) {
+    cJSON *servos = cJSON_AddArrayToObject(message, "servo_states");
+    for (unsigned i = 0; i < trayCount; ++i) {
+      const int state = (slaveStock.status & (1U << (i + 3))) ?
+                          ((slaveStock.status >> i) & 1U) : -1;
+      cJSON_AddItemToArray(servos, cJSON_CreateNumber(state));
+    }
   }
 #endif
 }
@@ -237,7 +246,29 @@ void sendDispenseResult(const Packet &packet) {
   cJSON_AddStringToObject(result, "dispense_status", outcome);
   if (reason) cJSON_AddStringToObject(result, "reason", reason);
   sendMessage(message);
-  pendingPayment = PendingPayment{};
+  pendingPayment = PendingRadioRpc{};
+}
+
+void finishServoRpc(const Packet &packet) {
+  const char *requestId = pendingServo.requestId;
+  const auto status = static_cast<ServoResult>(packet.status);
+  if (status == ServoResult::Busy) {
+    sendRpcError(requestId, "busy");
+  } else if (status == ServoResult::Unavailable) {
+    sendRpcError(requestId, "servo_unavailable");
+  } else if (packet.status == pendingServo.packet.status) {
+    cJSON *message = cJSON_CreateObject();
+    cJSON_AddStringToObject(message, "type", "rpc_result");
+    cJSON_AddStringToObject(message, "request_id", requestId);
+    cJSON *result = cJSON_AddObjectToObject(message, "result");
+    cJSON_AddBoolToObject(result, "ok", true);
+    cJSON_AddNumberToObject(result, "tray_id", packet.tray);
+    cJSON_AddBoolToObject(result, "open", status == ServoResult::Open);
+    sendMessage(message);
+  } else {
+    return;
+  }
+  pendingServo = PendingRadioRpc{};
 }
 
 void serviceRadio() {
@@ -260,10 +291,22 @@ void serviceRadio() {
                memcmp(packet.orderId, pendingPayment.packet.orderId, sizeof(packet.orderId)) == 0 &&
                memcmp(packet.session, pendingPayment.packet.session, sizeof(packet.session)) == 0) {
       sendDispenseResult(packet);
+    } else if (packet.message == Message::ServoResult && pendingServo.requestId[0] &&
+               now - pendingServo.startedMs < servoTimeoutMs &&
+               packet.tray == pendingServo.packet.tray &&
+               memcmp(packet.attempt, pendingServo.packet.attempt, sizeof(packet.attempt)) == 0 &&
+               memcmp(packet.session, pendingServo.packet.session, sizeof(packet.session)) == 0) {
+      finishServoRpc(packet);
     }
   }
 
   if (slaveOnline && now - lastStockMs >= radioTimeoutMs) slaveOnline = false;
+  if (pendingServo.requestId[0] &&
+      (!slaveOnline || now - pendingServo.startedMs >= servoTimeoutMs ||
+       memcmp(slaveStock.session, pendingServo.packet.session, sizeof(slaveStock.session)) != 0)) {
+    sendRpcError(pendingServo.requestId, "servo_unconfirmed");
+    pendingServo = PendingRadioRpc{};
+  }
   if (!pendingPayment.requestId[0]) return;
   if (now - pendingPayment.startedMs >= paymentTimeoutMs || !slaveOnline ||
       memcmp(slaveStock.session, pendingPayment.packet.session, sizeof(slaveStock.session)) != 0) {
@@ -276,6 +319,45 @@ void serviceRadio() {
   }
 }
 #endif
+
+void handleServoRpc(const char *requestId, const cJSON *params) {
+#if VENDING_DEMO
+  sendRpcError(requestId, "servo_disabled_in_demo");
+#else
+  const auto *tray = cJSON_GetObjectItemCaseSensitive(params, "tray_id");
+  const auto *open = cJSON_GetObjectItemCaseSensitive(params, "open");
+  if (!cJSON_IsNumber(tray) || tray->valuedouble < 1 || tray->valuedouble > trayCount ||
+      tray->valuedouble != tray->valueint || !cJSON_IsBool(open)) {
+    sendRpcError(requestId, "invalid_servo");
+    return;
+  }
+  if (!slaveOnline) {
+    sendRpcError(requestId, "slave_offline");
+    return;
+  }
+  if (!(slaveStock.status & servoTelemetry) || !(slaveStock.status & (1U << (tray->valueint + 2)))) {
+    sendRpcError(requestId, "servo_unavailable");
+    return;
+  }
+  if (pendingPayment.requestId[0] || pendingServo.requestId[0]) {
+    sendRpcError(requestId, "busy");
+    return;
+  }
+  Packet packet{};
+  packet.message = Message::ServoSet;
+  esp_fill_random(packet.attempt, sizeof(packet.attempt));
+  memcpy(packet.session, slaveStock.session, sizeof(packet.session));
+  packet.tray = static_cast<uint8_t>(tray->valueint);
+  packet.status = cJSON_IsTrue(open) ? 1 : 0;
+  if (!sendEspNow(packet)) {
+    sendRpcError(requestId, "radio_unavailable");
+    return;
+  }
+  memcpy(pendingServo.requestId, requestId, sizeof(pendingServo.requestId));
+  pendingServo.packet = packet;
+  pendingServo.startedMs = millis();
+#endif
+}
 
 void handlePaymentRpc(const char *requestId, const cJSON *params) {
 #if VENDING_DEMO
@@ -302,7 +384,7 @@ void handlePaymentRpc(const char *requestId, const cJSON *params) {
     sendRpcError(requestId, "slave_offline");
     return;
   }
-  if (pendingPayment.requestId[0]) {
+  if (pendingPayment.requestId[0] || pendingServo.requestId[0]) {
     sendRpcError(requestId, "busy");
     return;
   }
@@ -348,6 +430,8 @@ void handleCommand() {
   if (type && strcmp(type, "rpc") == 0 && requestId && strlen(requestId) == 32 && method) {
     if (strcmp(method, "paymentResult") == 0) {
       handlePaymentRpc(requestId, cJSON_GetObjectItemCaseSensitive(command, "params"));
+    } else if (strcmp(method, "setServo") == 0) {
+      handleServoRpc(requestId, cJSON_GetObjectItemCaseSensitive(command, "params"));
     } else if (strcmp(method, "getStatus") == 0) {
       cJSON *message = cJSON_CreateObject();
       cJSON_AddStringToObject(message, "type", "rpc_result");
