@@ -102,8 +102,6 @@
   "Cảnh báo đang hiển thị": "Alerts shown",
   "Các chỉ số được tính từ": "These figures cover the",
   "cảnh báo trong danh sách bên dưới.": "alerts in the list below.",
-  "AI đã được nạp": "AI loaded",
-  "AI chưa được nạp": "AI not loaded",
   "Kiểm tra lại trạng thái AI": "Check AI status again",
   "Kiểm tra lúc": "Checked at",
   "Số lượng hiện có": "Current stock",
@@ -374,7 +372,6 @@
   "Mất kết nối với AI": "AI disconnected",
   "AI chưa được thiết lập": "AI setup needed",
   "AI chưa phản hồi kịp": "AI response delayed",
-  "AI sẽ khởi động khi bạn gửi câu hỏi. Lần trả lời đầu tiên có thể lâu hơn một chút.": "AI starts when you send a question. The first response may take a little longer.",
   "Cập nhật từ máy trong 24 giờ": "Machine updates over 24 hours",
   "Biểu đồ cập nhật từ máy trong 24 giờ": "Machine update chart over 24 hours",
   "Chưa có đủ dữ liệu để hiển thị biểu đồ. Các cập nhật mới từ máy sẽ xuất hiện tại đây.": "There is not enough data to display the chart yet. New machine updates will appear here.",
@@ -439,5 +436,7 @@
   "Số lượng đã thay đổi. Đóng biểu mẫu, tải lại tồn kho rồi cấu hình lại.": "Stock changed. Close the form, reload inventory and configure again.",
   "Gán sản phẩm vào ngăn trước khi nhập hàng.": "Assign a product to the slot before restocking.",
   "Cần nhập lại số lượng thực tế khi đổi sản phẩm.": "Enter the counted stock when changing the product.",
-  "Chọn máy hiển thị": "Select machine to display"
+  "Chọn máy hiển thị": "Select machine to display",
+  "Sẵn sàng nhận câu hỏi": "Ready for your question",
+  "Bạn muốn kiểm tra điều gì?": "What would you like to check?"
 }

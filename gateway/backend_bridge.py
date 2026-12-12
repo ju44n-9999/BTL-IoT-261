@@ -59,9 +59,16 @@ class BackendBridge:
             self.send("control/status", {"device_id": f"{self.machine}-{suffix}",
                                        "status": "ONLINE" if online else "OFFLINE"})
         if not slots and master_online:
-            slots = [{"id":i,"online":slave_online,"distance_mm":d,
-                      "sensor_status":"OK" if d is not None else "NOT_READY"}
-                     for i,d in enumerate(frame.get("distances_mm",[]),1)]
+            statuses = frame.get("tray_statuses")
+            if statuses is not None:
+                slots = [{"id": i, "online": slave_online, "distance_mm": None,
+                          "sensor_status": "TIMEOUT" if status == "sensor_error" else "NOT_READY",
+                          "stock": 1 if status == "in_stock" else 0 if status == "empty" else None}
+                         for i, status in enumerate(statuses, 1)]
+            else:
+                slots = [{"id":i,"online":slave_online,"distance_mm":d,
+                          "sensor_status":"OK" if d is not None else "NOT_READY"}
+                         for i,d in enumerate(frame.get("distances_mm",[]),1)]
         for slot in slots:
             if not isinstance(slot, dict) or type(slot.get("id")) is not int or slot["id"] not in (1, 2, 3):
                 continue

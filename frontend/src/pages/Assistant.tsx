@@ -1,6 +1,5 @@
 import { t, useLanguage, getLocale } from "../i18n";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { clock, readableAssistantAnswer, when } from "../labels";
 import { api, type ChatReply, type ChatSessionDetail, type ChatSessionSummary, type Machine, type Page } from "../api";
 import { canOperate, useAuth } from "../auth";
@@ -8,13 +7,6 @@ import { Modal, useToast } from "../ui";
 
 type Turn = { role: "user" | "assistant"; content: string; at: string; status?: string };
 
-const prompts = [
-  "Tóm tắt tình trạng máy hôm nay",
-  "Ngăn nào đang sắp hết hàng?",
-  "Phân tích các lần xuất hàng thất bại",
-  "Có cảnh báo nào cần xử lý?",
-  "Đề xuất lịch bảo trì máy",
-];
 
 function nowLabel(): string {
   return new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit" }).format(new Date());
@@ -211,7 +203,7 @@ export function Assistant() {
   }
 
   const healthLabels: Record<string, string> = {
-    up: "AI đã được nạp", idle: "AI chưa được nạp", loading: "Đang kiểm tra",
+    up: "Sẵn sàng", idle: "Sẵn sàng nhận câu hỏi", loading: "Đang kiểm tra",
     unavailable: "Mất kết nối với AI", model_missing: "AI chưa được thiết lập",
     disabled: "AI đã tắt", timeout: "AI chưa phản hồi kịp",
   };
@@ -229,7 +221,6 @@ export function Assistant() {
           </button>
         </div>
         {checkedAt ? <small className="assistant-checked-at">{t("Kiểm tra lúc")} {new Intl.DateTimeFormat(getLocale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(checkedAt)}</small> : null}
-        {health === "idle" ? <p className="empty">{t("AI sẽ khởi động khi bạn gửi câu hỏi. Lần trả lời đầu tiên có thể lâu hơn một chút.")}</p> : null}
         <p className="empty">{t("Lưu 10 cuộc trò chuyện gần nhất của bạn.")}</p>
         <div className="conversation-list" ref={conversationList} aria-label={t("Lịch sử trò chuyện")}>
           {sessions.length === 0 && !historyLoading ? <p className="empty">{t("Bạn chưa có cuộc trò chuyện nào.")}</p> : null}
@@ -243,7 +234,7 @@ export function Assistant() {
       <section className="chat-main">
         <ul className="chat-log" ref={chatLog}>
           {historyLoading ? <li className="empty">{t("Đang tải cuộc trò chuyện…")}</li> : null}
-          {!historyLoading && turns.length === 0 ? <li className="empty">{t("Bạn muốn kiểm tra điều gì? Chọn một gợi ý bên dưới hoặc nhập câu hỏi về máy bán hàng.")}</li> : null}
+          {!historyLoading && turns.length === 0 ? <li className="empty">{t("Bạn muốn kiểm tra điều gì?")}</li> : null}
           {turns.map((turn, index) => (
             <li key={`${turn.role}-${index}`} className={`bubble ${turn.role}`}>
               <span>{turn.role === "user" ? t("Bạn") : t("Trợ lý")} · {turn.at}</span>
@@ -252,11 +243,6 @@ export function Assistant() {
           ))}
           {busy ? <li className="bubble assistant"><span>{t("Trợ lý")}</span><p>{t("Đang suy nghĩ…")}</p></li> : null}
         </ul>
-        <div className="prompt-list">
-          {prompts.map((prompt) => (
-            <button key={prompt} type="button" disabled={!allowed || busy || historyLoading} onClick={() => ask(undefined, t(prompt))}>{t(prompt)}</button>
-          ))}
-        </div>
         <form className="composer" onSubmit={(event) => ask(event)}>
           <label className="field">
             <span>{t("Câu hỏi mới")}</span>
@@ -264,7 +250,6 @@ export function Assistant() {
           </label>
           <button className="btn btn-primary" type="submit" disabled={!allowed || busy || historyLoading || !message.trim()}>{t("Gửi")}</button>
         </form>
-        <p className="assistant-help">{t("Trợ lý giúp bạn tra cứu thông tin và nhận gợi ý.")} {t("Để xuất sản phẩm, mở mục")} <Link to="/dispense">{t("Xuất hàng")}</Link>.</p>
       </section>
       {deleting ? <Modal title={t("Xóa cuộc trò chuyện?")} body={t("Toàn bộ nội dung cuộc trò chuyện này sẽ được xóa.")}
         confirmLabel={t("Xóa cuộc trò chuyện")} onClose={() => setDeleting(false)} onConfirm={() => void deleteConversation()} /> : null}

@@ -123,6 +123,10 @@ static esp_err_t upstream_event(esp_http_client_event_t *event) {
 
 static void proxy_worker(void *arg) {
     httpd_req_t *req = arg;
+    httpd_handle_t server = req->handle;
+    int socket_fd = httpd_req_to_sockfd(req);
+    /* Async proxy requests must not race a subsequent keep-alive request. */
+    httpd_resp_set_hdr(req, "Connection", "close");
     char backend[192]; network_backend(backend, sizeof(backend));
     esp_http_client_handle_t client = NULL;
     char *body = NULL, *buffer = NULL;
@@ -184,6 +188,7 @@ done:
     if (client) esp_http_client_cleanup(client);
     free(body); free(buffer);
     httpd_req_async_handler_complete(req);
+    httpd_sess_trigger_close(server, socket_fd);
     xSemaphoreGive(proxy_slots);
     vTaskDelete(NULL);
 }

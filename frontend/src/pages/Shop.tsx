@@ -14,7 +14,22 @@ export function Shop() {
  const [items,setItems]=useState<Item[]>([]),[order,setOrder]=useState<PurchaseOrder|null>(null);
  const attempt=useRef<{key:string;id:string}|null>(null);
  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[qr,setQr]=useState("");
- useEffect(()=>{if(user) Promise.all([api<Item[]>("/api/v1/shop/catalog"),api<PurchaseOrder[]>("/api/v1/shop/orders")]).then(([catalog,history])=>{setItems(catalog);setOrder(history.find(o=>["WAITING_PAYMENT","PAID","DISPENSING","REVIEW_REQUIRED"].includes(o.status))||null);}).catch(e=>setError(e.message));},[user]);
+ useEffect(()=>{
+  if(!user)return;
+  let stopped=false,pending=false;
+  const controller=new AbortController();
+  async function refreshCatalog(){
+   if(pending||document.hidden)return;
+   pending=true;
+   try{const catalog=await api<Item[]>("/api/v1/shop/catalog",{cache:"no-store",signal:controller.signal});if(!stopped)setItems(catalog);}
+   catch(e){if(!stopped)setError((e as Error).message);}finally{pending=false;}
+  }
+  void refreshCatalog();
+  api<PurchaseOrder[]>("/api/v1/shop/orders",{signal:controller.signal}).then(history=>{if(!stopped)setOrder(history.find(o=>["WAITING_PAYMENT","PAID","DISPENSING","REVIEW_REQUIRED"].includes(o.status))||null);}).catch(e=>{if(!stopped)setError(e.message);});
+  const timer=window.setInterval(refreshCatalog,15000);
+  window.addEventListener("focus",refreshCatalog);
+  return()=>{stopped=true;controller.abort();clearInterval(timer);window.removeEventListener("focus",refreshCatalog);};
+ },[user]);
  useEffect(()=>{if(!order)return;const timer=window.setInterval(()=>{api<PurchaseOrder>(`/api/v1/shop/orders/${order.id}`).then(setOrder).catch(e=>setError(e.message));},2500);return()=>clearInterval(timer);},[order?.id]);
  useEffect(()=>{let stop=false,url="";setQr("");if(order?.status==="WAITING_PAYMENT")apiBlob(`/api/v1/shop/orders/${order.id}/qr.svg`).then(b=>{url=URL.createObjectURL(b);if(!stop)setQr(url);else URL.revokeObjectURL(url);}).catch(e=>{if(!stop)setError(e.message);});return()=>{stop=true;if(url)URL.revokeObjectURL(url);};},[order?.id,order?.status]);
  if(!ready)return null;if(!user)return <Navigate to="/login" replace/>;

@@ -1,4 +1,5 @@
 #include "control_bridge.h"
+#include "binary_radio.h"
 #include "ap_config.h"
 #include "radio_protocol.h"
 #include <stdio.h>
@@ -56,6 +57,7 @@ static esp_err_t install_peer(const uint8_t mac[6]) {
 }
 static void receive(const esp_now_recv_info_t *info,const uint8_t *data,int length) {
     if (!info || !data || length<=0 || length>250) return;
+    if (vending_radio_receive) vending_radio_receive(data, length);
     frame_t frame={0}; memcpy(frame.mac,info->src_addr,6);
     frame.length=length; memcpy(frame.data,data,length);
     /* Wi-Fi callback does not parse JSON, allocate memory or wait on a mutex. */

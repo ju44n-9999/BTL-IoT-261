@@ -13,6 +13,8 @@ subprocess.run(
     check=True,
 )
 env.Prepend(CPPPATH=[str(output / "inc")])
+# Use the same private radio key for the shared master/slave transport.
+env.Append(CPPPATH=[str(gateway.parents[1] / "firmwareSlave" / "include")])
 
 generated = output / "generated"
 assets = json.dumps((generated / "web.bin").as_posix())
