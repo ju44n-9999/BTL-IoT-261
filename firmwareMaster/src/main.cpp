@@ -225,6 +225,7 @@ void sendDispenseResult(const Packet &packet) {
   switch (status) {
     case Dispense::Unknown: outcome = "unknown"; break;
     case Dispense::ServoCycleCompleted: outcome = "servo_cycle_completed"; break;
+    case Dispense::SimulatedSuccess: outcome = "simulated_success"; break;
     case Dispense::Empty: reason = "empty"; break;
     case Dispense::SensorError: reason = "sensor_error"; break;
     case Dispense::ServoUnavailable: reason = "servo_unavailable"; break;

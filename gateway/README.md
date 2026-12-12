@@ -71,9 +71,15 @@ Chỉ cấp quyền gửi RPC trên thiết bị này cho tài khoản vận hà
 
 Đặt timeout widget khoảng 5 giây và tắt **Persistent request** để thao tác không bị xếp hàng chờ thiết bị online lại. Nhân đôi widget cho khay 2 và 3 rồi đổi cả key và `tray_id`. Servo tự đóng sau 3 giây. Trạng thái switch lấy từ telemetry slave, với `1` là mở, `0` là đóng và `-1` là không có trạng thái khả dụng. ACK xác nhận lệnh PWM được áp dụng. Phần cứng chưa đo góc thực hay xác nhận hàng đã rơi.
 
-## Phạm vi chưa hoàn tất trên phần cứng
+## Nhả hàng từ backend VendoAI
 
-Bridge MQTT local từ chối DISPENSE và không trừ tồn kho. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi.
+Khi bật MQTT local, gateway nhận lệnh `DISPENSE` của `BACKEND_MACHINE_ID`, ánh xạ A01/A02/A03 sang khay 1/2/3 và gửi `paymentResult` qua USB. Gateway gửi ACK khi tiếp nhận lệnh và lưu `command_id` tại `gateway/.state/backend_dispense.sqlite3` để tránh gửi lại lệnh đã xử lý, kể cả sau khi khởi động lại.
+
+- Firmware từ chối rõ ràng, ví dụ khay trống, thì gateway báo `FAILED`.
+- Firmware báo servo chạy xong hoặc kết quả chưa rõ thì gateway ghi `UNKNOWN` và dừng xử lý lệnh đó. Backend dùng timeout kết quả hiện có để chuyển lần nhả sang `UNKNOWN` và đơn sang `REVIEW_REQUIRED`. Tồn kho chỉ được trừ khi giao dịch được xác nhận thành công.
+- Sau khi kiểm tra hàng thực tế, người vận hành có thể đối soát giao dịch thủ công. Để tự động hoàn tất đơn cần cảm biến ở đường rơi và tín hiệu xác nhận gắn với đúng lệnh. Ba cảm biến đo tồn trong khay chỉ cung cấp trạng thái có hàng hoặc hết hàng.
+
+Để thử tín hiệu thành công mô phỏng, nạp slave với môi trường PlatformIO `esp32-s3-devkitc1-n16r8-simulated-dispense` và master với môi trường `yolo_uno` của cùng bản code. Khi chấp nhận lệnh nhả, slave mở servo trong 2 giây, đóng lại rồi trả `simulated_success`. Gateway chuyển tiếp trạng thái này trong RPC CoreIoT. Với đơn VendoAI, gateway ghi log `simulated_success` và giữ đơn trong luồng đối soát. Bản slave mặc định vẫn dùng chu kỳ thông thường.
 
 Backend CoreIoT connector mặc định tắt. Gateway PC hiện sở hữu kết nối telemetry cloud; AI/outbox backend chỉ đồng bộ khi cấu hình connector riêng đúng thiết bị/credential. Việc model AI phân tích trực tiếp stream cần cửa sổ mẫu cùng timestamp/uptime và model đã huấn luyện; dashboard chỉ hiển thị dữ liệu đo/thống kê khi chưa có model.
 
