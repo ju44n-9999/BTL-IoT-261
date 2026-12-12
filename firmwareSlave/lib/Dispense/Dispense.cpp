@@ -11,7 +11,13 @@ namespace {
 
 using namespace vending;
 
+#if defined(VENDING_SIMULATED_DISPENSE) && VENDING_SIMULATED_DISPENSE
+constexpr unsigned servoOpenMs = 2000;
+constexpr auto cycleResult = Dispense::SimulatedSuccess;
+#else
 constexpr unsigned servoOpenMs = 900;
+constexpr auto cycleResult = Dispense::ServoCycleCompleted;
+#endif
 
 struct OrderRecord {
   char id[orderIdSize]{};
@@ -66,8 +72,8 @@ void serviceDispense() {
   cycling = false;
   char key[15];
   const bool saved = orderKey(activeOrder.orderId, key) &&
-                    save(key, orderRecord(activeOrder, Dispense::ServoCycleCompleted));
-  reply(activeOrder, saved ? Dispense::ServoCycleCompleted : Dispense::Unknown);
+                    save(key, orderRecord(activeOrder, cycleResult));
+  reply(activeOrder, saved ? cycleResult : Dispense::Unknown);
 }
 
 bool dispenseActive() {

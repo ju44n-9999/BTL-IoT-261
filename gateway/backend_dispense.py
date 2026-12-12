@@ -1,7 +1,7 @@
 """Durable backend DISPENSE -> existing serial paymentResult RPC adapter.
 
 Only the gateway serial loop calls this object. MQTT callbacks enqueue events.
-A completed servo cycle is SUCCESS; physical drop detection is not inferred.
+The current firmware reports servo motion. The backend reconciles unverified drops.
 """
 import json
 import logging
@@ -34,6 +34,10 @@ class BackendDispense:
             started REAL NOT NULL, PRIMARY KEY(machine, command_id))""")
         # Never repeat a potentially executed command after a process crash.
         self.db.execute("UPDATE commands SET stage='UNKNOWN' WHERE stage='STARTED'")
+        # Keep legacy results for audit, but stop replaying unverified successes.
+        self.db.execute("""UPDATE commands SET stage='UNKNOWN'
+            WHERE stage='DONE' AND json_extract(result, '$.status')='SUCCESS'
+            AND json_type(result, '$.drop_detected') IS NOT 'true'""")
         self.db.commit()
 
     @property
@@ -70,7 +74,7 @@ class BackendDispense:
                 LOG.error("Conflicting duplicate command %s ignored", cid)
                 return
             self.ack(row)
-            if row["result"]:
+            if row["stage"] == "DONE" and row["result"]:
                 self.bridge.send("control/result", json.loads(row["result"]))
             return
         reason = None
@@ -131,22 +135,23 @@ class BackendDispense:
             if outcome == "unknown":
                 self.unknown(row["command_id"], "firmware_unknown")
                 return True
-            if outcome not in {"servo_cycle_completed", "rejected"}:
+            if outcome == "servo_cycle_completed":
+                self.unknown(row["command_id"], "drop_not_verified")
                 return True
-            success = outcome == "servo_cycle_completed"
+            if outcome == "simulated_success":
+                self.unknown(row["command_id"], "simulated_success")
+                return True
+            if outcome != "rejected":
+                return True
             reason = str(result.get("reason") or "DEVICE_REJECTED")[:255]
         elif result.get("ok") is False and result.get("error") in {
                 "slave_offline", "invalid_payment", "busy", "radio_unavailable"}:
-            success = False
             reason = result["error"]
         else:
             self.unknown(row["command_id"], "unrecognized_result")
             return True
-        payload = {"command_id": row["command_id"], "status": "SUCCESS" if success else "FAILED",
+        payload = {"command_id": row["command_id"], "status": "FAILED", "failure_reason": reason,
                    "duration_ms": max(0, int((time.time() - row["started"]) * 1000))}
-        if not success:
-            payload["failure_reason"] = reason
-        # No drop_detected=true: the current wire protocol reports a servo cycle only.
         self.db.execute("UPDATE commands SET stage='DONE', result=? WHERE machine=? AND command_id=?",
                         (json.dumps(payload), self.bridge.machine, row["command_id"]))
         self.db.commit()

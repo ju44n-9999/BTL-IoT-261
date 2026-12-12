@@ -21,7 +21,7 @@ enum class Stock : uint8_t { SensorError, InStock, Empty };
 enum class Payment : uint8_t { Paid = 1, Failed, Cancelled };
 enum class Dispense : uint8_t {
   Unknown, ServoCycleCompleted, Empty, SensorError, ServoUnavailable,
-  PaymentFailed, PaymentCancelled, StorageError, OrderConflict, Busy
+  PaymentFailed, PaymentCancelled, StorageError, OrderConflict, Busy, SimulatedSuccess
 };
 
 // Byte-sized fields keep the packet layout the same on both firmwares.

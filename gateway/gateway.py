@@ -28,7 +28,7 @@ SERIAL_FRAME_LIMIT = 2048
 SERIAL_COMMAND_LIMIT = 255
 STOCK_STATUSES = ("in_stock", "empty", "sensor_error")
 PAYMENT_STATUSES = ("paid", "failed", "cancelled")
-DISPENSE_STATUSES = ("servo_cycle_completed", "rejected", "unknown")
+DISPENSE_STATUSES = ("servo_cycle_completed", "simulated_success", "rejected", "unknown")
 ORDER_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 DEMO_HELP = (
     "demo set <tray 1-3> <distance_mm 0-8189 | error>\n"
@@ -220,7 +220,7 @@ class Gateway:
     def publish_coreiot_telemetry(self):
         if self.registered:
             values = telemetry_values(self.telemetry)
-            self.publish(TELEMETRY_TOPIC, {self.device: [{"values": values}]})
+            self.publish(TELEMETRY_TOPIC, {self.device: [{"ts": time.time_ns() // 1_000_000, "values": values}]})
 
     def on_connect(self, client, userdata, flags, reason, properties):
         if reason.is_failure:
@@ -236,6 +236,10 @@ class Gateway:
         if mid == self.registration_id:
             self.registration_id = None
             self.registered = not reason.is_failure
+            if self.registered:
+                logging.info("CoreIoT acknowledged registration publish for %s", self.device)
+            else:
+                logging.warning("CoreIoT rejected registration publish for %s: %s", self.device, reason)
             self.publish_coreiot_telemetry()
 
     def on_disconnect(self, client, userdata, flags, reason, properties):

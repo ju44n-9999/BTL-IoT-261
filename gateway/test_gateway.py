@@ -1,7 +1,10 @@
 import json
 import os
+from pathlib import Path
 from queue import Queue
 import select
+from tempfile import TemporaryDirectory
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -33,7 +36,9 @@ class GatewayTest(unittest.TestCase):
 
         topic, payload = coreiot.publish.call_args.args
         self.assertEqual(topic, TELEMETRY_TOPIC)
-        self.assertEqual(json.loads(payload)["cloud-01"][0]["values"]["tray1_distance_mm"], 90)
+        cloud_sample = json.loads(payload)["cloud-01"][0]
+        self.assertLess(abs(cloud_sample["ts"] - time.time_ns() // 1_000_000), 5_000)
+        self.assertEqual(cloud_sample["values"]["tray1_distance_mm"], 90)
         topic, payload = backend.publish.call_args.args
         self.assertEqual(topic, "vendoai/v1/VENDO_01/sensor/telemetry")
         self.assertEqual(json.loads(payload), {
@@ -61,6 +66,7 @@ class GatewayTest(unittest.TestCase):
         self.assertFalse(json.loads(coreiot.publish.call_args.args[1])["cloud-01"][0]["values"]["master_online"])
         self.assertEqual(backend.publish.call_count, 2)
 
+    @patch("config.MQTT_PORT", None)
     def test_flags_override_environment_and_enable_both_brokers(self):
         _, args = parse_args({
             "SERIAL_PORT": "COM16",
@@ -70,6 +76,7 @@ class GatewayTest(unittest.TestCase):
             "BACKEND_MACHINE_ID": "VENDO_01",
             "COREIOT_ENABLED": "false",
             "COREIOT_HOST": "app.coreiot.io",
+            "COREIOT_TLS": "false",
         }, ["--serial-port", "/dev/ttyACM0", "--coreiot"])
         self.assertTrue(args.coreiot and args.backend_mqtt)
         self.assertEqual(args.serial_port, "/dev/ttyACM0")
@@ -279,10 +286,63 @@ class GatewayTest(unittest.TestCase):
         self.assertIsNone(gateway.pending)
 
         deliver()
+        command = json.loads(gateway.port.write.call_args.args[0])
+        simulated = {**result, "dispense_status": "simulated_success"}
+        gateway.handle_line(json.dumps({**frame, "request_id": command["request_id"], "result": simulated}))
+        self.assertEqual(json.loads(mqtt.publish.call_args.args[1])["data"], simulated)
+
+        deliver()
         gateway.check_timeouts(gateway.pending.deadline)
         self.assertEqual(json.loads(mqtt.publish.call_args.args[1])["data"], {
             "ok": False, "error": "master_timeout", "order_id": "ORD-42", "tray_id": 2,
         })
+
+    def test_backend_dispense_never_publishes_unverified_success(self):
+        from backend_dispense import BackendDispense
+
+        bridge = SimpleNamespace(machine="VENDO_01", events=Queue(), send=Mock())
+        gateway = SimpleNamespace(port=object(), write_serial=Mock())
+        with TemporaryDirectory() as directory:
+            state = Path(directory) / "dispense.sqlite3"
+            adapter = BackendDispense(bridge, gateway, state)
+            adapter.db.execute(
+                "INSERT INTO commands VALUES (?,?,?,?,?,?,?,?)",
+                (bridge.machine, "current", "A01", "req1", "STARTED", None, 0, time.time()),
+            )
+            legacy = {"command_id": "legacy", "status": "SUCCESS"}
+            adapter.db.execute(
+                "INSERT INTO commands VALUES (?,?,?,?,?,?,?,?)",
+                (bridge.machine, "legacy", "A01", "req2", "DONE", json.dumps(legacy), 0, time.time()),
+            )
+            adapter.pending = ("current", time.monotonic() + 6)
+            frame = {"type": "rpc_result", "request_id": "req1",
+                     "result": {"ok": True, "order_id": "current", "tray_id": 1,
+                                "dispense_status": "servo_cycle_completed"}}
+            self.assertTrue(adapter.handle_result(frame))
+            self.assertEqual(adapter.row("current")["stage"], "UNKNOWN")
+            self.assertFalse(adapter.busy)
+            frame["result"]["dispense_status"] = "simulated_success"
+            with self.assertLogs("backend_dispense", level="WARNING") as logs:
+                self.assertTrue(adapter.handle_result(frame))
+            self.assertIn("simulated_success", logs.output[0])
+            bridge.send.assert_not_called()
+            adapter.close()
+
+            adapter = BackendDispense(bridge, gateway, state)
+            self.addCleanup(adapter.close)
+            self.assertEqual(adapter.row("legacy")["stage"], "UNKNOWN")
+            self.assertEqual(json.loads(adapter.row("legacy")["result"]), legacy)
+            adapter.tick()
+            bridge.send.assert_not_called()
+            adapter.command({"command_id": "legacy", "slot_code": "A01"})
+            bridge.send.assert_called_once_with("control/ack", {"command_id": "legacy", "accepted": True})
+            gateway.write_serial.assert_not_called()
+
+            frame["result"].update(dispense_status="rejected", reason="empty")
+            self.assertTrue(adapter.handle_result(frame))
+            kind, payload = bridge.send.call_args.args
+            self.assertEqual((kind, payload["status"], payload["failure_reason"]),
+                             ("control/result", "FAILED", "empty"))
 
 
     def test_stock_only_frame_reaches_backend_without_inventing_distance(self):
