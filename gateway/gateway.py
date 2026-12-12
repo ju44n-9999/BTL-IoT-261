@@ -1,4 +1,4 @@
-"""Forward YoloUNO serial telemetry and status and payment RPCs through the CoreIoT Gateway API."""
+"""Forward YoloUNO serial telemetry and RPCs through the CoreIoT Gateway API."""
 
 import argparse
 from dataclasses import dataclass
@@ -49,6 +49,7 @@ def telemetry_values(frame=None):
     distances = frame.get("distances_mm", [None] * 3) if master_online else [None] * 3
     statuses = frame.get("tray_statuses") if slave_online else None
     slots = {s["id"]: s for s in frame.get("slots", [])} if master_online else {}
+    servo_states = frame.get("servo_states", [-1] * 3) if slave_online else [-1] * 3
     for tray_id, distance in enumerate(distances, start=1):
         slot = slots.get(tray_id)
         online = slot.get("online") is True if slot is not None else slave_online
@@ -65,14 +66,23 @@ def telemetry_values(frame=None):
             values[f"tray{tray_id}_distance_mm"] = distance
         values[f"tray{tray_id}_status"] = status
         if slot is not None and online:
-            for key in ("sensor_status", "stock", "servo", "angle_deg", "seq", "age_ms"):
+            for key in ("sensor_status", "stock", "angle_deg", "seq", "age_ms"):
                 values[f"tray{tray_id}_{key}"] = slot.get(key)
+        servo = servo_states[tray_id - 1]
+        values[f"tray{tray_id}_servo_online"] = servo >= 0
+        values[f"tray{tray_id}_servo"] = slot["servo"] if slot is not None and online else servo
     return values
 
 
 def valid_status(frame):
     if type(frame.get("slave_online")) is not bool or type(frame.get("demo")) is not bool:
         return False
+    if "servo_states" in frame:
+        states = frame["servo_states"]
+        if not isinstance(states, list) or len(states) != 3 or not all(
+            type(state) is int and state in (-1, 0, 1) for state in states
+        ):
+            return False
     distances = frame.get("distances_mm")
     if "distances_mm" in frame and (
         not isinstance(distances, list) or len(distances) != 3
@@ -152,6 +162,7 @@ class PendingRpc:
     serial_id: str
     deadline: float
     payment: dict | None = None
+    servo: dict | None = None
 
 
 class BackendTelemetry:
@@ -179,12 +190,13 @@ class BackendTelemetry:
 
 
 class Gateway:
-    def __init__(self, client, device, backend=None, payments_enabled=False):
+    def __init__(self, client, device, backend=None, payments_enabled=False, servo_enabled=False):
         self.client = client
         self.backend = backend
         self.backend_dispense = None
         self.device = device
         self.payments_enabled = payments_enabled
+        self.servo_enabled = servo_enabled
         self.port = None
         self.partial_line = b""
         self.discard_line = False
@@ -258,10 +270,11 @@ class Gateway:
         if type(cloud_id) is not int:
             return
         method = request.get("method")
-        if method not in ("getStatus", "paymentResult"):
+        if method not in ("getStatus", "paymentResult", "setServo"):
             self.reply(cloud_id, {"ok": False, "error": "unsupported_method"})
             return
         payment = None
+        servo = None
         if method == "paymentResult":
             if not self.payments_enabled:
                 self.reply(cloud_id, {"ok": False, "error": "payment_requires_tls"})
@@ -270,6 +283,16 @@ class Gateway:
             if payment is None:
                 self.reply(cloud_id, {"ok": False, "error": "invalid_payment"})
                 return
+        elif method == "setServo":
+            if not self.servo_enabled:
+                self.reply(cloud_id, {"ok": False, "error": "servo_requires_tls"})
+                return
+            params = request.get("params")
+            tray = params.get("tray_id") if isinstance(params, dict) else None
+            if type(tray) is not int or not 1 <= tray <= 3 or type(params.get("open")) is not bool:
+                self.reply(cloud_id, {"ok": False, "error": "invalid_servo"})
+                return
+            servo = {"tray_id": tray, "open": params["open"]}
         if self.port is None or self.telemetry is None:
             self.reply(cloud_id, {"ok": False, "error": "master_offline"})
             return
@@ -287,7 +310,9 @@ class Gateway:
         if payment is not None:
             command["params"] = payment
             timeout = config.PAYMENT_TIMEOUT_SECONDS
-        self.pending = PendingRpc(cloud_id, serial_id, time.monotonic() + timeout, payment)
+        elif servo is not None:
+            command["params"] = servo
+        self.pending = PendingRpc(cloud_id, serial_id, time.monotonic() + timeout, payment, servo)
         self.write_serial(json.dumps(command))
 
     def write_serial(self, command):
@@ -324,7 +349,12 @@ class Gateway:
                 self.finish_rpc({"ok": False, "error": result["error"]})
             elif result.get("ok") is True:
                 payment = self.pending.payment
-                if payment is None and valid_status(result):
+                servo = self.pending.servo
+                if servo is not None:
+                    if (type(result.get("tray_id")) is int and result["tray_id"] == servo["tray_id"]
+                        and result.get("open") is servo["open"]):
+                        self.finish_rpc({"ok": True, **servo})
+                elif payment is None and valid_status(result):
                     self.finish_rpc({"ok": True, **telemetry_values(result)})
                 elif (
                     payment is not None
@@ -518,7 +548,9 @@ def main():
             args.backend_device_id,
         )
         backend.start()
-    gateway = Gateway(client, args.device, backend, payments_enabled=args.tls and args.coreiot)
+    secure_coreiot = args.tls and args.coreiot
+    gateway = Gateway(client, args.device, backend, payments_enabled=secure_coreiot,
+                      servo_enabled=secure_coreiot)
     if backend is not None:
         from backend_dispense import BackendDispense
         gateway.backend_dispense = BackendDispense(backend, gateway,

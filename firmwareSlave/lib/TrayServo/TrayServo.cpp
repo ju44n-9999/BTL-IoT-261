@@ -16,6 +16,8 @@ struct ServoChannel {
   Servo servo;
   bool open = false;
   bool cycling = false;
+  unsigned long openedAt = 0;
+  unsigned long autoCloseMs = 0;
 };
 
 ServoChannel servos[] = {{4, {}}, {5, {}}, {6, {}}};
@@ -40,18 +42,16 @@ unsigned trayServoCount() {
 }
 
 const char *trayServoStatus(unsigned trayIndex) {
-  if (trayIndex >= trayServoCount()) {
-    return "không rõ";
-  }
-
-  auto &channel = servos[trayIndex];
-  if (!channel.servo.attached()) {
-    return "không rõ";
-  }
-  return channel.open ? "mở" : "đóng";
+  const int state = trayServoState(trayIndex);
+  return state < 0 ? "không rõ" : state ? "mở" : "đóng";
 }
 
-bool setTrayServoOpen(unsigned trayIndex, bool open) {
+int trayServoState(unsigned trayIndex) {
+  if (trayIndex >= trayServoCount() || !servos[trayIndex].servo.attached()) return -1;
+  return servos[trayIndex].open ? 1 : 0;
+}
+
+bool setTrayServoOpen(unsigned trayIndex, bool open, unsigned long autoCloseMs) {
   if (trayIndex >= trayServoCount()) {
     return false;
   }
@@ -63,7 +63,18 @@ bool setTrayServoOpen(unsigned trayIndex, bool open) {
 
   channel.servo.write(open ? servoOpenAngle : servoClosedAngle);
   channel.open = open;
+  channel.openedAt = millis();
+  channel.autoCloseMs = open ? autoCloseMs : 0;
   return true;
+}
+
+void serviceTrayServos() {
+  const unsigned long now = millis();
+  for (unsigned i = 0; i < trayServoCount(); ++i) {
+    const auto &channel = servos[i];
+    if (channel.autoCloseMs && now - channel.openedAt >= channel.autoCloseMs)
+      setTrayServoOpen(i, false);
+  }
 }
 
 bool beginTrayServoCycle(unsigned trayIndex) {

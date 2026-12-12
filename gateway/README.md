@@ -48,13 +48,32 @@ Linux/WSL dùng `export BACKEND_MQTT_ENABLED=true`, `export BACKEND_MACHINE_ID=V
 
 - Xem máy VENDO_01 → tab dữ liệu máy: khoảng cách, tình trạng cảm biến, phát hiện sản phẩm và góc PWM servo.
 - Thay đổi vật trước từng cảm biến: kiểm tra đúng ngăn A01/A02/A03, đồng thời xem các key tray1/2/3 trên CoreIoT.
-- Ngắt slave: sau 5 giây, slot báo offline; các node backend offline. Ngắt hẳn gateway: backend đánh dấu stale theo timeout heartbeat (mặc định 30 giây).
+- Slave gửi heartbeat ESP-NOW mỗi 5 giây và phát sớm khi tồn kho hoặc servo đổi trạng thái. Master đánh dấu đường radio nhị phân offline sau 8 giây thiếu bản tin. Ngắt hẳn gateway: backend đánh dấu stale theo timeout heartbeat (mặc định 30 giây).
 - Lỗi cảm biến truyền null kèm trạng thái lỗi, không biến thành 0 mm.
 - Góc servo là lệnh PWM, không phải góc đo thực tế. Stock là có/hết, không phải số lượng sản phẩm.
 
+## Công tắc servo trên CoreIoT
+
+Nạp firmware mới cho cả master và slave. Lệnh này dùng đường ESP-NOW nhị phân với cùng khóa `RadioKey.h` trên hai board. Master phải hoạt động cùng kênh 6 với slave nhị phân. Chạy gateway với TLS cho CoreIoT, trên cổng TLS của broker. Ví dụ nếu broker dùng cổng `8883`:
+
+```sh
+gateway/.venv/bin/python gateway/gateway.py --coreiot --tls --mqtt-port 8883
+```
+
+Chỉ cấp quyền gửi RPC trên thiết bị này cho tài khoản vận hành. Trong dashboard, thêm **Control widgets → Single Switch** và chọn device `vending-machine-01` (hoặc tên đặt trong `COREIOT_DEVICE_NAME`). Cấu hình cho khay 1:
+
+| Mục | Giá trị |
+|---|---|
+| Initial State | Get Time Series, key `tray1_servo`, giá trị ON là `1` |
+| Turn On | Execute RPC, method `setServo`, JSON parameters `{"tray_id":1,"open":true}` |
+| Turn Off | Execute RPC, method `setServo`, JSON parameters `{"tray_id":1,"open":false}` |
+| Disabled State | Get Time Series, key `tray1_servo_online`, disabled khi giá trị là `false` |
+
+Đặt timeout widget khoảng 5 giây và tắt **Persistent request** để thao tác không bị xếp hàng chờ thiết bị online lại. Nhân đôi widget cho khay 2 và 3 rồi đổi cả key và `tray_id`. Servo tự đóng sau 3 giây. Trạng thái switch lấy từ telemetry slave, với `1` là mở, `0` là đóng và `-1` là không có trạng thái khả dụng. ACK xác nhận lệnh PWM được áp dụng. Phần cứng chưa đo góc thực hay xác nhận hàng đã rơi.
+
 ## Phạm vi chưa hoàn tất trên phần cứng
 
-Firmware master mới nối telemetry ESP-NOW và getStatus qua USB. Không hỗ trợ giao dịch DISPENSE có xác nhận rơi sản phẩm, OTA hoặc hiển thị QR. Bridge từ chối DISPENSE và không trừ tồn kho; điều khiển servo hiện vẫn dùng giao diện firmwareMaster/web_gateway hoặc CLI slave. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi; không thể coi xoay servo là bán hàng thành công.
+Bridge MQTT local từ chối DISPENSE và không trừ tồn kho. Để đưa giao dịch thật vào dashboard cần thêm lệnh có command_id, ACK áp dụng và cảm biến xác nhận hàng rơi.
 
 Backend CoreIoT connector mặc định tắt. Gateway PC hiện sở hữu kết nối telemetry cloud; AI/outbox backend chỉ đồng bộ khi cấu hình connector riêng đúng thiết bị/credential. Việc model AI phân tích trực tiếp stream cần cửa sổ mẫu cùng timestamp/uptime và model đã huấn luyện; dashboard chỉ hiển thị dữ liệu đo/thống kê khi chưa có model.
 
