@@ -139,19 +139,19 @@ class BackendDispense:
                 self.unknown(row["command_id"], "drop_not_verified")
                 return True
             if outcome == "simulated_success":
-                self.unknown(row["command_id"], "simulated_success")
+                payload = {"status": "SIMULATED_SUCCESS"}
+            elif outcome == "rejected":
+                payload = {"status": "FAILED", "failure_reason": str(result.get("reason") or "DEVICE_REJECTED")[:255]}
+            else:
                 return True
-            if outcome != "rejected":
-                return True
-            reason = str(result.get("reason") or "DEVICE_REJECTED")[:255]
         elif result.get("ok") is False and result.get("error") in {
                 "slave_offline", "invalid_payment", "busy", "radio_unavailable"}:
-            reason = result["error"]
+            payload = {"status": "FAILED", "failure_reason": result["error"]}
         else:
             self.unknown(row["command_id"], "unrecognized_result")
             return True
-        payload = {"command_id": row["command_id"], "status": "FAILED", "failure_reason": reason,
-                   "duration_ms": max(0, int((time.time() - row["started"]) * 1000))}
+        payload["command_id"] = row["command_id"]
+        payload["duration_ms"] = max(0, int((time.time() - row["started"]) * 1000))
         self.db.execute("UPDATE commands SET stage='DONE', result=? WHERE machine=? AND command_id=?",
                         (json.dumps(payload), self.bridge.machine, row["command_id"]))
         self.db.commit()

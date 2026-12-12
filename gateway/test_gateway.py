@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -321,10 +322,6 @@ class GatewayTest(unittest.TestCase):
             self.assertTrue(adapter.handle_result(frame))
             self.assertEqual(adapter.row("current")["stage"], "UNKNOWN")
             self.assertFalse(adapter.busy)
-            frame["result"]["dispense_status"] = "simulated_success"
-            with self.assertLogs("backend_dispense", level="WARNING") as logs:
-                self.assertTrue(adapter.handle_result(frame))
-            self.assertIn("simulated_success", logs.output[0])
             bridge.send.assert_not_called()
             adapter.close()
 
@@ -344,6 +341,44 @@ class GatewayTest(unittest.TestCase):
             self.assertEqual((kind, payload["status"], payload["failure_reason"]),
                              ("control/result", "FAILED", "empty"))
 
+
+    def test_simulated_result_retries_without_moving_servo_again(self):
+        from backend_dispense import BackendDispense
+
+        bridge = SimpleNamespace(machine="VENDO_01", events=Queue(), send=Mock())
+        gateway = SimpleNamespace(port=object(), pending=None, write_serial=Mock(return_value=True),
+                                  telemetry={"demo": False, "slave_online": True}, last_telemetry=time.monotonic())
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "commands.db"
+            adapter = BackendDispense(bridge, gateway, path)
+            body = {"command_id": "cmd_2", "slot_code": "A02", "issued_at": datetime.now(timezone.utc).isoformat()}
+            adapter.command(body)
+            request = json.loads(gateway.write_serial.call_args.args[0])
+            frame = {"type": "rpc_result", "request_id": request["request_id"],
+                     "result": {"ok": True, "order_id": "cmd_2", "tray_id": 1, "dispense_status": "simulated_success"}}
+            bridge.send.reset_mock()
+            adapter.handle_result(frame)
+            bridge.send.assert_not_called()
+            frame["result"]["tray_id"] = 2
+            adapter.handle_result(frame)
+            self.assertFalse(adapter.busy)
+            topic, result = bridge.send.call_args.args
+            self.assertEqual(topic, "control/result")
+            self.assertEqual(result, {"command_id": "cmd_2", "status": "SIMULATED_SUCCESS",
+                                      "duration_ms": result["duration_ms"]})
+            adapter.close()
+            adapter = BackendDispense(bridge, gateway, path)
+            bridge.send.reset_mock()
+            adapter.tick()
+            bridge.send.assert_called_once_with(topic, result)
+            adapter.command(body)
+            gateway.write_serial.assert_called_once()
+            bridge.events.put(("result_ack", {"command_id": "cmd_2"}))
+            bridge.send.reset_mock()
+            adapter.last_publish = 0
+            adapter.tick()
+            bridge.send.assert_not_called()
+            adapter.close()
 
     def test_stock_only_frame_reaches_backend_without_inventing_distance(self):
         from backend_bridge import BackendBridge
