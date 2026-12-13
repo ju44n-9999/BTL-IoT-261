@@ -1,0 +1,103 @@
+\phantomsection
+\section*{THÔNG TIN NỘP BÀI}
+\addcontentsline{toc}{section}{THÔNG TIN NỘP BÀI}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.8cm}|>{\raggedright\arraybackslash}X|}
+    \hline
+    \rowcolor{tealhead}
+    \textcolor{white}{\textbf{Hạng mục}} & \textcolor{white}{\textbf{Đường dẫn / Thông tin}} \\
+    \hline
+    Kho mã nguồn GitHub & \url{https://github.com/ju44n-9999/BTL-IoT-261} \\
+    \hline
+    Video demo & \url{https://drive.google.com/drive/folders/1u3SGH5YOhrNd1mMpNtcR97h9JfK5u-U7?usp=sharing} \\
+    \hline
+    Dashboard CoreIOT (public link, nếu có) & \url{https://app.coreiot.io/dashboard/91edab10-f5f9-11f1-bf78-4164591af315?publicId=c01704d0-f5f6-11f1-bf78-4164591af315} \\
+    \hline
+    Ngày nộp & 08/12/2026 \\
+    \hline
+\end{tabularx}
+\end{center}
+
+\vspace{8pt}
+\phantomsection
+\section*{BẢNG TỰ ĐÁNH GIÁ CÁC YẾU TỐ CÔNG NGHỆ}
+\addcontentsline{toc}{section}{BẢNG TỰ ĐÁNH GIÁ CÁC YẾU TỐ CÔNG NGHỆ}
+
+\begin{center}
+\textit{Bảng A. Các yếu tố công nghệ (tối đa 8 điểm)}
+\end{center}
+\vspace{-8pt}
+{\footnotesize
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|>{\centering\arraybackslash}p{0.9cm}|>{\raggedright\arraybackslash}p{5.8cm}|>{\centering\arraybackslash}p{1.0cm}|>{\centering\arraybackslash}p{1.55cm}|>{\centering\arraybackslash}p{2.05cm}|>{\raggedright\arraybackslash}p{3.0cm}|}
+    \hline
+    \rowcolor{tealhead}
+    \textcolor{white}{\textbf{Mã}} & \textcolor{white}{\textbf{Yếu tố công nghệ}} & \textcolor{white}{\textbf{Điểm}} & \textcolor{white}{\textbf{Hiện thực}} & \textcolor{white}{\textbf{Mục báo cáo}} & \textcolor{white}{\textbf{Minh chứng}} \\
+    \hline
+    \endfirsthead
+    \hline
+    \rowcolor{tealhead}
+    \textcolor{white}{\textbf{Mã}} & \textcolor{white}{\textbf{Yếu tố công nghệ}} & \textcolor{white}{\textbf{Điểm}} & \textcolor{white}{\textbf{Hiện thực}} & \textcolor{white}{\textbf{Mục báo cáo}} & \textcolor{white}{\textbf{Minh chứng}} \\
+    \hline
+    \endhead
+    \multicolumn{6}{|l|}{\cellcolor{teallight}\textbf{\textcolor{tealhead}{Nhóm 1 -- Cảm biến}}} \\ \hline
+    T01 & Cảm biến sử dụng giao tiếp I2C trên Tasmota & 0.5 & Không & --- & --- \\ \hline
+    T02 & Cảm biến sử dụng giao tiếp Modbus RS485 & 1.0 & Không & --- & --- \\ \hline
+    T03 & Cảm biến sử dụng kết nối BLE với thiết bị khác & 1.5 & Không & --- & --- \\ \hline
+    \multicolumn{6}{|l|}{\cellcolor{teallight}\textbf{\textcolor{tealhead}{Nhóm 2 -- Trí tuệ nhân tạo trên thiết bị (TinyML)}}} \\ \hline
+    T04 & Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) & 1.0 & Không & --- & --- \\ \hline
+    T05 & Công cụ thu thập dữ liệu, huấn luyện và export ra model TinyML & 1.0 & Không & --- & --- \\ \hline
+    \multicolumn{6}{|l|}{\cellcolor{teallight}\textbf{\textcolor{tealhead}{Nhóm 3 -- Giao tiếp và giao diện cục bộ}}} \\ \hline
+    T06 & Giao tiếp không dây sử dụng ESP-NOW & 1.5 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.2, 3.3, 4.2 & Hình~\ref{fig:hw_wiring_block}, Hình~\ref{fig:log_espnow}, Bảng~\ref{tab:exp_summary}, Bảng~\ref{tab:unit_tests_summary} \\ \hline
+    T07 & Webserver trên thiết bị (tự hiện thực -- hiển thị, điều khiển local) & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.2.2 & Hình~\ref{fig:embedded_webserver_ui} \\ \hline
+    \multicolumn{6}{|l|}{\cellcolor{teallight}\textbf{\textcolor{tealhead}{Nhóm 4 -- IoT Gateway cục bộ}}} \\ \hline
+    T08 & IoT Gateway hiện thực trên PC (hoặc Raspberry Pi): tổng hợp dữ liệu, gửi lên CoreIOT, nhận lệnh điều khiển từ CoreIOT và phân phối cho các thiết bị trong mạng local & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.4, 4.2 & Bảng~\ref{tab:mqtt_topics}, Hình~\ref{fig:dispense_fsm}, Bảng~\ref{tab:unit_tests_summary}, Bảng~\ref{tab:protocol_scenarios} \\ \hline
+    T09 & Chức năng AI chạy trên IoT Gateway local để phân tích dữ liệu, phát hiện (detect) và gửi kết quả lên server & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.5, 4.2 & Hình~\ref{fig:result_dashboard_ui}, Bảng~\ref{tab:exp_summary}, Bảng~\ref{tab:ai_recommend_eval} \\ \hline
+    T10 & Giao diện giám sát -- điều khiển trên IoT Gateway local & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.4.4 & Hình~\ref{fig:result_dashboard_ui} \\ \hline
+    \multicolumn{6}{|l|}{\cellcolor{teallight}\textbf{\textcolor{tealhead}{Nhóm 5 -- Nền tảng CoreIOT}}} \\ \hline
+    T11 & Sử dụng template để phát triển ứng dụng, thiết kế dashboard, giám sát và điều khiển từ xa & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.6.1 & Hình~\ref{fig:result_coreiot_ui} \\ \hline
+    T12 & Sử dụng RuleChain để phát triển tính năng thông minh & 1.0 & Không & --- & --- \\ \hline
+    T13 & Gửi cảnh báo bằng notification khi dữ liệu vượt ngưỡng & 0.5 & Không & --- & --- \\ \hline
+    T14 & Cập nhật firmware OTA cho thiết bị & 2.0 & Không & --- & --- \\ \hline
+    T15 & IoT Gateway trên CoreIOT đồng bộ với IoT Gateway local & 2.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.4.1, 3.6.1 & Đồng bộ Gateway, Hình~\ref{fig:result_coreiot_ui}, Bảng~\ref{tab:exp_summary} \\ \hline
+\end{longtable}
+}
+
+\begin{center}
+\textit{Bảng B. Các tính năng nâng cao (tối đa 1 điểm)}
+\end{center}
+\vspace{-8pt}
+{\footnotesize
+\renewcommand{\arraystretch}{1.28}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|>{\centering\arraybackslash}p{0.9cm}|>{\raggedright\arraybackslash}p{5.8cm}|>{\centering\arraybackslash}p{1.0cm}|>{\centering\arraybackslash}p{1.55cm}|>{\centering\arraybackslash}p{2.05cm}|>{\raggedright\arraybackslash}p{3.0cm}|}
+    \hline
+    \rowcolor{tealhead}
+    \textcolor{white}{\textbf{Mã}} & \textcolor{white}{\textbf{Tính năng nâng cao}} & \textcolor{white}{\textbf{Điểm}} & \textcolor{white}{\textbf{Hiện thực}} & \textcolor{white}{\textbf{Mục báo cáo}} & \textcolor{white}{\textbf{Minh chứng}} \\
+    \hline
+    \endfirsthead
+    \hline
+    \rowcolor{tealhead}
+    \textcolor{white}{\textbf{Mã}} & \textcolor{white}{\textbf{Tính năng nâng cao}} & \textcolor{white}{\textbf{Điểm}} & \textcolor{white}{\textbf{Hiện thực}} & \textcolor{white}{\textbf{Mục báo cáo}} & \textcolor{white}{\textbf{Minh chứng}} \\
+    \hline
+    \endhead
+    N01 & Trợ lý ảo -- LLM & 1.0 & \textbf{\textcolor{tealhead}{Có}} & Mục 3.7 & Hình~\ref{fig:ui_llm_assistant} \\ \hline
+    N02 & Giọng nói -- Âm thanh & 1.0 & Không & --- & --- \\ \hline
+    N03 & Màn hình hiển thị dựa trên LVGL & 1.0 & Không & --- & --- \\ \hline
+    N04 & AI chạy bằng GPU của thiết bị & 1.0 & Không & --- & --- \\ \hline
+    N05 & Ứng dụng mobile được thiết kế riêng & 1.0 & Không & --- & --- \\ \hline
+    N06 & Giao diện dashboard thiết kế riêng, có khả năng phát hiện (detect) và ghi nhận (record) các sự kiện & 1.0 & Không & --- & --- \\ \hline
+    N07 & Tự triển khai (deploy) ThingsBoard trên máy local & 1.0 & Không & --- & --- \\ \hline
+\end{longtable}
+}
+
+\noindent\textbf{Tổng điểm tự đánh giá:}
+\begin{itemize}[nosep, topsep=4pt, itemsep=2pt]
+    \item Công nghệ: \textbf{8.0/8.0}
+    \item Nâng cao: \textbf{1.0/1.0}
+\end{itemize}
+\newpage
