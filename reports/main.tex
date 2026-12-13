@@ -10,28 +10,31 @@
 \usepackage{anyfontsize}
 \usepackage[left=2.3cm,right=2cm,top=2.5cm,bottom=3cm]{geometry}
 \usepackage{scrextend}
-\changefontsizes[20pt]{13pt}
+\changefontsizes[19pt]{13pt}
 \usepackage{enumitem}
-\setlist[itemize]{leftmargin=*, itemsep=0.2cm, topsep=0.2cm}
-\setlist[enumerate]{leftmargin=*, itemsep=0.25cm, topsep=0.2cm}
+\setlist[itemize]{leftmargin=*, itemsep=0.18cm, topsep=0.18cm}
+\setlist[enumerate]{leftmargin=*, itemsep=0.2cm, topsep=0.18cm}
 
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
+\definecolor{tealhead}{RGB}{0, 118, 128}
+\definecolor{teallight}{RGB}{232, 244, 245}
 \definecolor{light-gray}{gray}{0.95}
 \definecolor{codebg}{RGB}{248,249,252}
 \definecolor{codeframe}{RGB}{198,206,220}
 \definecolor{codetitlebg}{RGB}{230,236,245}
-\definecolor{placeholderframe}{RGB}{150,160,175}
-\definecolor{placeholderbg}{RGB}{250,251,253}
 
 \newcommand{\code}[1]{\colorbox{light-gray}{\texttt{#1}}}
+\newcommand{\pendingtext}[1]{\textcolor{orange!75!black}{\textit{#1}}}
 
-% Cấu hình tiêu đề và chú thích bảng/hình
+% Cấu hình tiêu đề và chú thích bảng/hình tuần tự xuyên suốt báo cáo
 \usepackage{caption}
 \usepackage{subcaption}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
 \captionsetup{
-    font=small,
-    labelfont=bf,
-    labelsep=colon,
+    font={small, it},
+    labelfont={bf, it},
+    labelsep=period,
     justification=centering,
 }
 
@@ -45,38 +48,24 @@
 \usepackage{framed}
 \usepackage[framemethod=TikZ]{mdframed}
 
-% Cấu hình hiển thị mã nguồn: listings và mintedbox (tcolorbox + minted)
+% Cấu hình hiển thị mã nguồn: listings + tcolorbox (không phụ thuộc latexminted ngoài)
 \usepackage{listings}
-\lstset{
-    language=C,
-    basicstyle=\ttfamily\small,
-    keywordstyle=\color{blue},
-    commentstyle=\color{green!60!black},
-    stringstyle=\color{red},
-    numbers=left,
-    numberstyle=\tiny,
-    frame=single,
-    breaklines=true,
-    backgroundcolor=\color{light-gray},
-    captionpos=b
-}
-
-\usepackage{minted}
 \usepackage{tcolorbox}
-\tcbuselibrary{minted,breakable,skins}
+\tcbuselibrary{listings,breakable,skins}
 
 \newtcblisting{mintedbox}[2][]{
-    listing engine=minted,
-    minted language=#2,
-    minted style=friendly,
-    minted options={
-        fontsize=\footnotesize,
+    listing engine=listings,
+    listing options={
+        basicstyle=\ttfamily\footnotesize,
         breaklines=true,
-        breakanywhere=true,
-        autogobble=true,
-        linenos=true,
-        numbersep=6pt,
-        tabsize=4
+        breakatwhitespace=false,
+        columns=fullflexible,
+        keepspaces=true,
+        showstringspaces=false,
+        tabsize=4,
+        commentstyle=\color{teal!65!black},
+        keywordstyle=\color{blue!75!black}\bfseries,
+        frame=none
     },
     colback=codebg,
     colframe=codeframe,
@@ -88,86 +77,83 @@
     enhanced,
     arc=2pt,
     boxrule=0.6pt,
-    left=22pt,
+    left=8pt,
     right=6pt,
     top=4pt,
     bottom=4pt,
     #1
 }
 
-% Macro hỗ trợ các ô thông số thực nghiệm và khung hình ảnh chờ bổ sung
-\newcommand{\pendingval}{\textcolor{gray!80!black}{\textit{[Chờ điền]}}}
-\newcommand{\pendingunit}[1]{\textcolor{gray!80!black}{\textit{[Chờ điền]\,#1}}}
-\newcommand{\imgplaceholder}[2]{%
-    \begin{tcolorbox}[
-        enhanced,
-        width=0.92\textwidth,
-        height=#1,
-        valign=center,
-        halign=center,
-        colback=placeholderbg,
-        colframe=placeholderframe,
-        boxrule=0.8pt,
-        borderline={0.8pt}{0pt}{placeholderframe, dashed},
-        arc=3pt
-    ]
-        \small\textcolor{gray!75!black}{\textbf{[Khung hình chờ bổ sung]}}\\[4pt]
-        \footnotesize\textcolor{gray!70!black}{#2}
-    \end{tcolorbox}%
-}
-
 % Cấu hình định dạng Chương / Mục
 \usepackage{titlesec}
-\titleformat{\section}{\normalfont\Large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\section}{\normalfont\Large\bfseries\color{tealhead}}{CHƯƠNG \thesection.\ }{0em}{}
+\titleformat{name=\section,numberless}{\normalfont\Large\bfseries\color{tealhead}}{}{0em}{}
 \titlespacing*{\section}{0pt}{14pt}{8pt}
-\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{tealhead}}{\thesubsection.\ }{0em}{}
+\titleformat{name=\subsection,numberless}{\normalfont\large\bfseries\color{tealhead}}{}{0em}{}
 \titlespacing*{\subsection}{0pt}{10pt}{5pt}
-\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\color{tealhead!85!black}}{\thesubsubsection.\ }{0em}{}
 \titlespacing*{\subsubsection}{0pt}{8pt}{4pt}
-\setcounter{tocdepth}{2}
+\setcounter{tocdepth}{3}
 
 % Cấu hình Header & Footer chuẩn ĐHBK ĐHQG-HCM
 \usepackage{lastpage}
 \usepackage{fancyhdr}
 \setlength{\headheight}{38.2pt}
-\setlength{\headsep}{20pt}
-\setlength{\footskip}{30pt}
+\setlength{\headsep}{16pt}
+\setlength{\footskip}{28pt}
+\renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{
- \begin{tabular}{rl}
-    \begin{picture}(15,15)(0,0)
-    \put(0,-8){\includegraphics[width=8.7mm, height=8.7mm]{picture/logobk.png}}
-   \end{picture}&
-    \begin{tabular}{l}
-        \textbf{\ttfamily TRƯỜNG ĐẠI HỌC BÁCH KHOA - ĐHQG HCM}
-             \\[-1.4ex] \textbf{\ttfamily KHOA KHOA HỌC \& KỸ THUẬT MÁY TÍNH}
+    \begin{tabular}{@{}rl@{}}
+        \begin{picture}(15,15)(0,0)
+            \put(0,-6){\includegraphics[width=8mm, height=8mm]{picture/logobk.png}}
+        \end{picture} &
+        \begin{tabular}{@{}l@{}}
+            \footnotesize\textcolor{tealhead}{\textbf{Trường ĐH Bách Khoa -- ĐHQG-HCM}}
+        \end{tabular}
     \end{tabular}
- \end{tabular}
 }
-\fancyfoot{}
-\fancyfoot[L]{\footnotesize \ttfamily Bài tập lớn Phát triển ứng dụng Internet of Things (CO3037)}
-\fancyfoot[R]{\footnotesize \ttfamily {Trang {\thepage}/{\hypersetup{hidelinks}\pageref{LastPage}}}}
+\fancyhead[R]{\footnotesize\textcolor{tealhead}{\textbf{BTL Phát triển ứng dụng IoT -- L01, L02}}}
+\fancyfoot[C]{\footnotesize Trang \thepage}
 
 \usepackage{xurl}
 \usepackage[colorlinks=true,
             linkcolor=black,
-            urlcolor=blue,
-            citecolor=blue,
-            anchorcolor=blue]{hyperref}
+            urlcolor=blue!70!black,
+            citecolor=blue!70!black,
+            anchorcolor=blue!70!black]{hyperref}
+
+\renewcommand{\contentsname}{MỤC LỤC}
 
 \begin{document}
 \include{content/coverpage}
+\input{content/frontmatter}
 \input{content/members_assignment}
 \newpage
+\phantomsection
+\addcontentsline{toc}{section}{MỤC LỤC}
 \tableofcontents
 \newpage
+\input{content/abbreviations}
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\newpage
 \input{content/chapter1_gioi_thieu}
+\newpage
 \input{content/chapter2_phan_tich}
+\newpage
 \input{content/chapter3_hien_thuc}
+\newpage
 \input{content/chapter4_do_dac}
+\newpage
 \input{content/chapter5_ket_luan}
+\newpage
 \input{content/chapter6_huong_dan}
+\newpage
 \input{content/references}
+\newpage
+\input{content/appendix_ai}
 \end{document}
