@@ -25,6 +25,7 @@ test_*.py
 *_test.py
 *.test.*
 *.spec.*
+!gateway/test_gateway.py
 frontend/qa/
 playwright-report/
 test-results/

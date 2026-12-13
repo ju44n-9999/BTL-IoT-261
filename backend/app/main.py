@@ -110,7 +110,7 @@ def create_app() -> FastAPI:
         description=(
             "Machine operations do not require Ollama or CoreIOT. "
             "Set OLLAMA_ENABLED and COREIOT_ENABLED when those services are ready. "
-            "See docs/coreiot.md and docs/ai-service.md."
+            "See README.md for CoreIOT and local AI setup."
         ),
         lifespan=lifespan,
     )

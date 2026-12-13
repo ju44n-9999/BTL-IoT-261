@@ -34,7 +34,7 @@ class ThingsBoardMqttConnector:
 
     Gateway mode uses v1/gateway/*. Device mode opens one connection per
     machine access token. Neither mode has been verified against a live
-    CoreIOT tenant; enable it only after checking docs/coreiot.md.
+    CoreIOT tenant; enable it only after checking the repository README.md.
     """
 
     def __init__(self, settings: Settings) -> None:
