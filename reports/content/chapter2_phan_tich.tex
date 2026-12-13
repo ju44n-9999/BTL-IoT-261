@@ -1,204 +1,187 @@
-\section{Phân tích hệ thống}
+\section{PHÂN TÍCH HỆ THỐNG}
 \label{chap:phan_tich}
 
-\subsection{Lựa chọn mô hình kết nối và kiến trúc tổng thể}
-
-Đối với bài toán này, nhóm lựa chọn
-\textbf{mô hình kết nối thông qua IoT Gateway phân cấp} dựa trên ba cơ sở kỹ thuật cốt lõi:
+\subsection{Kiến trúc tổng thể}
+Nhóm lựa chọn \textbf{mô hình kết nối phân cấp qua IoT Gateway cục bộ} thay vì kết nối trực tiếp từng thiết bị biên lên máy chủ đám mây dựa trên ba căn cứ kỹ thuật:
 \begin{itemize}
-    \item \textbf{Đảm bảo tính tự chủ cục bộ khi mất kết nối diện rộng:} Khi đường truyền Internet
-        ra ngoài gặp sự cố gián đoạn, liên kết nội bộ giữa hai vi điều khiển ESP32-S3 và YoloUNO, giao diện
-        Webserver tại biên và cổng dịch vụ IoT Gateway trên máy tính cục bộ vẫn duy trì đầy
-        đủ khả năng kiểm tra tồn kho, thực thi chu trình cấp phát sản phẩm và lưu trữ sự kiện vào
-        hàng đợi chờ đồng bộ bù.
-    \item \textbf{Phân tách nhiệm vụ rõ ràng:} Vi điều khiển
-        gắn trên khung cơ khí chỉ tập trung quét cảm biến khoảng cách laser và xuất xung điều khiển
-        động cơ servo với độ trễ xác định, trong khi các tác vụ đòi hỏi năng lực tính toán và bộ nhớ
-        lớn được đặt tại IoT Gateway cục bộ.
-    \item \textbf{Quản lý tập trung và kiểm duyệt an toàn lệnh điều khiển từ xa:} Mọi gói tin đo xa
-        đẩy lên CoreIOT cũng như các lệnh điều khiển từ xa (RPC) gửi từ CoreIOT xuống đều đi qua một
-        điểm kiểm soát thống nhất tại Gateway, cho phép áp dụng cơ chế kiểm tra danh sách trắng
-        phương thức, khóa hàng bi quan chống xuất hàng kép và ghi nhật ký kiểm toán đầy đủ.
+    \item \textbf{Duy trì vận hành nội bộ khi gián đoạn Internet:} Khi mạng diện rộng gặp sự cố, liên kết ESP-NOW giữa ESP32-S3 và YoloUNO, Embedded Webserver tại biên và toàn bộ dịch vụ Gateway/AI trên PC vẫn tiếp tục giám sát ngăn hàng, tư vấn sản phẩm và lưu sự kiện chờ đồng bộ bù lên CoreIOT.
+    \item \textbf{Phân tách rõ tải tính toán theo năng lực phần cứng:} Vi điều khiển ESP32-S3 chỉ đảm nhiệm quét cảm biến laser và xuất xung PWM với chu kỳ xác định; các tác vụ đòi hỏi bộ nhớ và tính toán cao như cơ sở dữ liệu quan hệ 21 bảng, quản lý phiên giao dịch và suy luận Ollama \texttt{qwen3:8b} được đặt tại PC IoT Gateway.
+    \item \textbf{Kiểm soát tập trung và bảo vệ lệnh điều khiển từ xa:} Toàn bộ dữ liệu đo xa đẩy lên CoreIOT và lệnh RPC từ CoreIOT xuống thiết bị đều đi qua điểm kiểm duyệt thống nhất tại Gateway để áp dụng danh sách trắng phương thức, khóa hàng bi quan và ghi nhật ký kiểm toán.
 \end{itemize}
 
-Tổng thể kiến trúc bốn phân lớp của hệ thống LLVendor cùng sự phân bổ các yếu tố công nghệ tương ứng
-được minh họa tại Hình~\ref{fig:overall_arch}.
+Sơ đồ kiến trúc tổng thể 4 lớp kèm luồng đo xa, luồng điều khiển và giao thức trên từng kết nối được trình bày tại Hình~\ref{fig:overall_arch}.
 
 \begin{figure}[H]
     \centering
     \begin{adjustbox}{max width=\textwidth}
     \begin{tikzpicture}[
-        layerbox/.style={draw=blue!55!black, rounded corners=5pt, thick, fill=blue!3, inner sep=9pt},
-        comp/.style={draw=black!75, rounded corners=3pt, fill=white, text width=4.6cm, minimum height=0.95cm, align=center, font=\footnotesize\bfseries, inner sep=5pt},
-        widebox/.style={draw=black!75, rounded corners=4pt, fill=white, text width=15.2cm, minimum height=0.9cm, align=center, font=\footnotesize\bfseries, inner sep=6pt},
-        sensor/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!6, text width=6.9cm, minimum height=0.85cm, align=center, font=\footnotesize\bfseries, inner sep=5pt},
-        cloud/.style={draw=orange!75!black, rounded corners=5pt, thick, fill=orange!8, text width=15.2cm, minimum height=0.95cm, align=center, font=\footnotesize\bfseries, inner sep=6pt},
+        layerbox/.style={draw=teal!75!black, rounded corners=5pt, thick, fill=teal!4, inner sep=9pt},
+        comp/.style={draw=black!75, rounded corners=3pt, fill=white, text width=4.8cm, minimum height=1.35cm, align=center, font=\footnotesize\bfseries, inner sep=5pt},
+        widebox/.style={draw=black!75, rounded corners=4pt, fill=white, text width=15.9cm, minimum height=0.92cm, align=center, font=\footnotesize\bfseries, inner sep=6pt},
+        sensor/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!8, text width=7.3cm, minimum height=0.82cm, align=center, font=\footnotesize\bfseries, inner sep=5pt},
+        cloud/.style={draw=orange!75!black, rounded corners=5pt, thick, fill=orange!9, text width=15.9cm, minimum height=0.92cm, align=center, font=\footnotesize\bfseries, inner sep=6pt},
         arr/.style={-{Stealth[length=2.4mm,width=1.8mm]}, thick, draw=black!75},
-        biarr/.style={{Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}, thick, draw=blue!65!black}
+        biarr/.style={{Stealth[length=2.4mm,width=1.8mm]}-{Stealth[length=2.4mm,width=1.8mm]}, thick, draw=teal!75!black}
     ]
-        % CoreIOT Cloud
-        \node[cloud] (coreiot) {Lớp 4: Nền tảng Đám mây CoreIOT -- Dashboard \& IoT Gateway đồng bộ (\texttt{T11, T15})};
+        \node[cloud] (coreiot) {Lớp 4: Nền tảng Đám mây CoreIOT -- Dashboard \& Đồng bộ Gateway (\texttt{T11, T15})};
 
-        % LLVendor Platform
-        \node[font=\footnotesize\bfseries, text=blue!65!black, below=0.95cm of coreiot] (l3title) {Lớp 3: Hệ thống IoT Gateway cục bộ trên PC (\texttt{T08, T09, T10, N01})};
-        \node[comp, below=0.3cm of l3title] (ai) {AI Service \& Ollama\\{\normalfont\scriptsize (\texttt{T09, N01})}};
-        \node[comp, left=0.55cm of ai] (gateway) {Python Gateway \& FastAPI\\{\normalfont\scriptsize (\texttt{T08})}};
-        \node[comp, right=0.55cm of ai] (web) {React Dashboard \& DB\\{\normalfont\scriptsize (\texttt{T10})}};
+        \node[font=\footnotesize\bfseries, text=teal!75!black, below=1.0cm of coreiot] (l3title) {Lớp 3: Hệ thống IoT Gateway cục bộ trên PC (\texttt{T08, T09, T10, N01})};
+        \node[comp, below=0.35cm of l3title] (ai) {Dịch vụ AI \& Trợ lý ảo\\{\normalfont\scriptsize Mô hình cục bộ (\texttt{T09, N01})}};
+        \node[comp, left=0.55cm of ai] (gateway) {Cầu nối \mbox{Gateway}\\\& Backend\\{\normalfont\scriptsize Điều phối giao dịch (\texttt{T08})}};
+        \node[comp, right=0.55cm of ai] (web) {Giao diện Web\\\& Cơ sở dữ liệu\\{\normalfont\scriptsize Giám sát, mua hàng (\texttt{T10})}};
 
         \begin{scope}[on background layer]
             \node[layerbox, fit=(l3title)(gateway)(ai)(web)] (l3) {};
         \end{scope}
 
-        % YoloUNO
-        \node[widebox, below=0.95cm of l3, fill=blue!6!white] (esp2) {Lớp 2: YoloUNO -- Trạm biên \& HTTP Embedded Webserver (\texttt{T06, T07})};
+        \node[widebox, below=0.95cm of l3, fill=teal!7!white] (esp2) {Lớp 2: YoloUNO -- Trạm biên, Cầu nối \mbox{ESP-NOW} \& Webserver cục bộ (\texttt{T06, T07})};
 
-        % ESP32 #1 + Hardware
-        \node[widebox, below=0.95cm of esp2] (esp1) {Lớp 1: ESP32-S3-N16R8 \#1 -- Node Điều khiển \& Cảm biến trên mô hình 3 tầng (\texttt{T06})};
+        \node[widebox, below=0.95cm of esp2] (esp1) {Lớp 1: ESP32-S3-N16R8 -- Node Điều khiển \& Cảm biến 3 tầng (\texttt{T06})};
 
-        \node[sensor, below=0.9cm of esp1, xshift=-4.0cm] (vl53) {3$\times$ Cảm biến Laser GY-530 VL53L0X};
-        \node[sensor, below=0.9cm of esp1, xshift=4.0cm] (servo) {3$\times$ Động cơ Servo MG90s};
+        \node[sensor, below=0.9cm of esp1, xshift=-4.25cm] (vl53) {3$\times$ Cảm biến Laser VL53L0X};
+        \node[sensor, below=0.9cm of esp1, xshift=4.25cm] (servo) {3$\times$ Động cơ Servo MG90s};
 
-        % Arrows
-        \draw[biarr] (coreiot.south) -- node[right=4pt, font=\scriptsize] {MQTT Gateway API} (l3.north);
+        \draw[biarr] (coreiot.south) -- node[right=5pt, font=\scriptsize] {MQTT Gateway} (l3.north);
         \draw[biarr] (gateway.east) -- (ai.west);
         \draw[biarr] (ai.east) -- (web.west);
-        \draw[biarr] (l3.south) -- node[right=4pt, font=\scriptsize] {USB CDC ($115200\text{ bps}$) / HTTP Reverse Proxy} (esp2.north);
-        \draw[biarr] (esp2.south) -- node[right=4pt, font=\scriptsize] {Giao tiếp không dây ESP-NOW $2.4\text{ GHz}$ (\texttt{T06})} (esp1.north);
-        \draw[arr] (vl53.north) -- node[left=4pt, font=\scriptsize] {} (esp1.south -| vl53.north);
-        \draw[arr] (esp1.south -| servo.north) -- node[right=4pt, font=\scriptsize] {} (servo.north);
+        \draw[biarr] (l3.south) -- node[right=5pt, font=\scriptsize] {USB / HTTP} (esp2.north);
+        \draw[biarr] (esp2.south) -- node[right=5pt, font=\scriptsize] {ESP-NOW (\texttt{T06})} (esp1.north);
+        \draw[arr] (vl53.north) -- node[left=4pt, font=\scriptsize] {Đo khoảng cách} (esp1.south -| vl53.north);
+        \draw[arr] (esp1.south -| servo.north) -- node[right=4pt, font=\scriptsize] {Điều khiển đóng/mở} (servo.north);
     \end{tikzpicture}
     \end{adjustbox}
-    \caption{Kiến trúc phân lớp tổng thể và phân bổ các yếu tố công nghệ trên hệ thống LLVendor.}
+    \caption{Sơ đồ kiến trúc tổng thể 4 lớp và phân bổ công nghệ của hệ thống LLVendor.}
     \label{fig:overall_arch}
 \end{figure}
 
-\subsection{Phân rã chức năng và phân lớp tính năng}
-\subsubsection{Nhóm tính năng Cảm biến và Chấp hành cơ khí}
+\subsection{Phân rã chức năng}
+Từ 7 tính năng \texttt{F01}--\texttt{F07} tại Bảng~\ref{tab:features}, từng tính năng được phân rã thành các nhiệm vụ con gồm thu thập dữ liệu, xử lý lọc nhiễu, truyền thông nội bộ, lưu trữ bền vững, suy luận AI, hiển thị giao diện và điều khiển chấp hành như minh họa tại Hình~\ref{fig:func_decomp}.
 
-Đảm nhiệm tương tác trực tiếp với sản phẩm vật lý tại các ngăn. Chức năng thành phần
-gồm: 
-\begin{itemize}
-    \item Cấp phát địa chỉ động và đọc tuần tự khoảng cách từ 3 cảm biến laser GY-530 VL53L0X
-        để xác định trạng thái còn/hết hàng; 
-    \item Phát hiện sự biến thiên khoảng cách trong cửa sổ xuất hàng nhằm xác nhận sản phẩm đã rơi thoát khỏi ngăn
-    \item Điều khiển góc quay của 3 động cơ Servo MG90s mở/hạ đóng thanh chắn theo chiều
-        thẳng đứng.
-\end{itemize}
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tikzpicture}[
+        root/.style={draw=teal!80!black, very thick, rounded corners=5pt, fill=teal!14, text width=3.4cm, minimum height=1.5cm, align=center, font=\small\bfseries},
+        feat/.style={draw=teal!70!black, thick, rounded corners=3pt, fill=teal!5, text width=4.3cm, minimum height=0.80cm, align=left, font=\scriptsize\bfseries, inner sep=5pt},
+        sub/.style={draw=black!55, rounded corners=2pt, fill=white, text width=7.5cm, minimum height=0.80cm, align=left, font=\scriptsize, inner sep=5pt},
+        edge/.style={-{Stealth[length=2.0mm]}, thick, draw=teal!75!black}
+    ]
+        \node[feat] (f1) {\texttt{F01}: Giám sát tồn kho 3 tầng};
+        \node[feat, below=0.28cm of f1] (f2) {\texttt{F02}: Cấp phát sản phẩm cơ khí};
+        \node[feat, below=0.28cm of f2] (f3) {\texttt{F03}: Liên kết biên \& \mbox{Webserver} (\texttt{T06, T07})};
+        \node[feat, below=0.28cm of f3] (f4) {\texttt{F04}: Điều phối Gateway \& Giao dịch (\texttt{T08})};
+        \node[feat, below=0.28cm of f4] (f5) {\texttt{F05}: AI tư vấn chọn sản phẩm (\texttt{T09})};
+        \node[feat, below=0.28cm of f5] (f6) {\texttt{F06}: Giao diện cục bộ \& Trợ lý ảo (\texttt{T10, N01})};
+        \node[feat, below=0.28cm of f6] (f7) {\texttt{F07}: Đồng bộ \& điều khiển CoreIOT (\texttt{T11, T15})};
 
-\subsubsection{Nhóm tính năng Giao tiếp biên và Giao diện cục bộ}
+        \node[root, left=1.35cm of f4] (root) {Hệ thống\\Máy bán hàng\\LLVendor};
 
-Đảm nhiệm kết nối nội bộ tầm ngắn và cung cấp khả năng tác động trực tiếp tại thiết bị mà không
-cần máy chủ bên ngoài. Chức năng thành phần gồm:
-\begin{itemize}
-    \item Trao đổi khung bản tin JSON độ trễ thấp giữa hai vi điều khiển ESP32-S3 và YoloUNO qua giao thức
-        không dây ESP-NOW.
-    \item Phục vụ trang giao diện Webserver nhúng trực tiếp vào bộ nhớ Flash của YoloUNO (dùng chung giao diện quản trị và mua hàng).
-\end{itemize}
+        \node[sub, right=0.65cm of f1] (s1) {Đọc khoảng cách bằng 3 cảm biến laser VL53L0X; lọc nhiễu và xác định trạng thái còn/hết hàng từng ngăn.};
+        \node[sub, right=0.65cm of f2] (s2) {Điều khiển 3 động cơ Servo MG90s mở cửa chắn và tự động đóng lại sau khi cấp phát.};
+        \node[sub, right=0.65cm of f3] (s3) {Truyền nhận dữ liệu giữa hai vi điều khiển qua \mbox{ESP-NOW}; chạy Webserver trên YoloUNO để cấu hình và điều khiển tại chỗ.};
+        \node[sub, right=0.65cm of f4] (s4) {Tiếp nhận dữ liệu từ trạm biên, chuyển tiếp MQTT, quản lý vòng đời xuất hàng, bảo toàn tồn kho và thanh toán mô phỏng.};
+        \node[sub, right=0.65cm of f5] (s5) {Phân tích nhu cầu khách hàng bằng AI cục bộ, đối chiếu tồn kho thực tế và thông tin sản phẩm để đề xuất lựa chọn phù hợp.};
+        \node[sub, right=0.65cm of f6] (s6) {Cung cấp giao diện Web cho quản trị và mua hàng trực tuyến; tích hợp trợ lý ảo tra cứu dữ liệu vận hành.};
+        \node[sub, right=0.65cm of f7] (s7) {Đồng bộ dữ liệu đo xa và trạng thái thiết bị lên \mbox{CoreIOT}; hiển thị Dashboard giám sát và tiếp nhận lệnh điều khiển từ xa.};
 
-\subsubsection{Nhóm tính năng IoT Gateway cục bộ}
+        \coordinate (spine) at ($(root.east)+(0.65cm,0)$);
+        \draw[thick, draw=teal!75!black] (root.east) -- (spine);
+        \draw[thick, draw=teal!75!black] (spine |- f1.west) -- (spine |- f7.west);
+        \foreach \i in {1,...,7} {
+            \draw[edge] (spine |- f\i.west) -- (f\i.west);
+            \draw[edge] (f\i.east) -- (s\i.west);
+        }
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Sơ đồ phân rã chức năng hệ thống máy bán hàng LLVendor (\texttt{F01}--\texttt{F07}).}
+    \label{fig:func_decomp}
+\end{figure}
 
-Đóng vai trò trung tâm điều phối nghiệp vụ tại mạng nội bộ trên máy tính cá nhân. Chức năng thành
-phần gồm:
-\begin{itemize} % TO BE UPDATED WITH CONTENTS
-    \item Thu thập dữ liệu đo xa, theo dõi hoạt động (\textit{heartbeat}) của các node biên.
-    \item Kiểm soát vòng đời giao dịch xuất hàng bằng máy trạng thái hữu hạn 8 trạng thái, quy trình mua hàng mã QR mô phỏng 9 trạng thái kèm mã băm kiểm chứng thông tin nhãn sản phẩm, khóa hàng bi quan bảo toàn tồn kho và khử trùng lặp bản tin
-    \item Tiếp nhận lệnh điều khiển từ xa từ CoreIOT phân phối xuống đúng thiết bị đích.
-\end{itemize}
+\subsection{Phân lớp tính năng}
 
-\subsubsection{Nhóm tính năng Trí tuệ nhân tạo}
-Bổ sung năng lực phân tích nhu cầu khách hàng và hỗ trợ tra cứu vận hành ngay trên nền tảng IoT Gateway cục bộ. Chức năng thành phần gồm:
-\begin{itemize}
-    \item Tiếp nhận yêu cầu tự nhiên và bộ lọc của khách hàng (loại hàng, ngân sách tối đa, mức đường, hàm lượng caffeine), phân tích ngữ nghĩa bằng dịch vụ AI cục bộ dùng Ollama (\texttt{qwen3:8b}) theo đầu ra JSON có cấu trúc kết hợp bộ luật xác định, lọc tồn kho thực tế và thông tin nhãn đã đối chiếu trong cơ sở dữ liệu để tư vấn tối đa 3 sản phẩm phù hợp, ghi vết kiểm toán và hỗ trợ đồng bộ kết quả phân tích lên CoreIOT;
-    \item Vận hành trợ lý ảo dựa trên Ollama (\texttt{qwen3:8b}) kết hợp công cụ truy vấn cơ sở dữ liệu giúp quản trị viên tra cứu tình trạng máy, tồn kho, giao dịch và cảnh báo.
-\end{itemize}
+\subsubsection{Lớp cảm biến}
+\textbf{Yêu cầu:} Xác định chính xác trạng thái còn/hết hàng trên 3 ngăn độc lập (\texttt{A01}--\texttt{A03}), miễn nhiễm với màu sắc vỏ bao bì và ánh sáng môi trường, lấy mẫu đủ nhanh (chu kỳ $100\text{ ms}$) mà không làm treo vòng lặp khi một cảm biến lỗi.
 
-\subsubsection{Nhóm tính năng Nền tảng đám mây CoreIOT}
-\begin{itemize}
-    \item Duy trì đồng bộ hai chiều giữa thực thể IoT Gateway trên CoreIOT và IoT Gateway cục bộ.
-    \item Sử dụng các mẫu giao diện (\textit{templates}) trên CoreIOT để xây dựng bảng điều khiển trực quan hóa chuỗi thời gian khoảng cách và trạng thái ba ngăn hàng, dữ liệu đồng bộ từ Gateway cũng như phát lệnh điều khiển từ xa RPC (\texttt{getStatus}, \texttt{dispense}, \texttt{set\_maintenance}, \texttt{lock\_slot}).
-\end{itemize}
+\noindent\textbf{So sánh phương án và lựa chọn:} Cảm biến siêu âm (HC-SR04) có góc mở rộng dễ phản xạ chéo; cảm biến hồng ngoại phản xạ đơn giản nhạy với màu vỏ tối và ánh sáng nền. Do đó, nhóm chọn 3 cảm biến khoảng cách laser Time-of-Flight \textbf{GY-530 VL53L0X}.
 
-\subsection{Ánh xạ tính năng sang các yếu tố công nghệ}
-Theo quy định phân tích công nghệ của môn học, từng tính năng thành phần của hệ thống LLVendor được
-ánh xạ tường minh vào danh mục các yếu tố công nghệ cơ bản (\texttt{T01}--\texttt{T15}) và các tính
-năng nâng cao (\texttt{N01}--\texttt{N07}) như trình bày tại Bảng~\ref{tab:tech_mapping}.
+\subsubsection{Lớp giao tiếp}
+\textbf{Giữa hai thiết bị biên (\texttt{T06}):} Nhóm chọn giao thức không dây \textbf{ESP-NOW} trên băng tần $2.4\text{ GHz}$ (kênh 1) thay cho BLE hay TCP/IP thuần vì không đòi hỏi duy trì bắt tay phiên phức tạp, độ trễ truyền gói nhỏ (tối đa $250\text{ byte}$) và hỗ trợ ghép cặp địa chỉ MAC trực tiếp giữa ESP32-S3 và YoloUNO. Gói đo xa định dạng JSON gồm 8 trường: \texttt{id}, \texttt{stock}, \texttt{servo}, \texttt{seq}, \texttt{angle\_deg}, \texttt{command\_seq}, \texttt{sensor\_status}, \texttt{distance\_mm}.
 
-{\footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{longtable}{>{\centering\arraybackslash}p{0.95cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}p{\dimexpr\textwidth-7.95cm-8\tabcolsep\relax}}
-    \caption{Bảng ánh xạ các tính năng của hệ thống LLVendor sang danh mục yếu tố công nghệ và tính năng nâng cao.}
-    \label{tab:tech_mapping} \\
-    \toprule
-    \textbf{Mã} & \textbf{Phân lớp} & \textbf{Yếu tố công nghệ theo quy định} & \textbf{Tính năng ánh xạ cụ thể trong LLVendor} \\
-    \midrule
-    \endfirsthead
-    \toprule
-    \textbf{Mã} & \textbf{Phân lớp} & \textbf{Yếu tố công nghệ theo quy định} & \textbf{Tính năng ánh xạ cụ thể trong LLVendor} \\
-    \midrule
-    \endhead
-    \midrule
-    \multicolumn{4}{r}{\footnotesize\textit{(Tiếp theo ở trang sau)}} \\
-    \endfoot
-    \bottomrule
-    \endlastfoot
-    \texttt{T06} & Giao tiếp cục bộ & Giao tiếp không dây sử dụng ESP-NOW ($1.5\text{ đ}$) & Truyền nhận không dây ngang hàng $2.4\text{ GHz}$ độ trễ thấp giữa ESP32-S3 \#1 (đọc 3 cảm biến laser VL53L0X, điều khiển 3 Servo MG90s) và trạm cầu nối biên YoloUNO. \\
-    \midrule
-    \texttt{T07} & Giao diện cục bộ & Webserver trên thiết bị tự hiện thực -- hiển thị, điều khiển local ($1.0\text{ đ}$) & Webserver nhúng trực tiếp trên của YoloUNO\\
-    \midrule
-    \texttt{T08} & IoT Gateway cục bộ & IoT Gateway trên PC: tổng hợp, gửi CoreIOT, nhận lệnh phân phối local ($1.0\text{ đ}$) & Cổng IoT Gateway trên PC thu thập dữ liệu đo xa từ YoloUNO, điều phối xuất hàng, quy trình mua hàng, đồng bộ lên CoreIOT và chuyển tiếp lệnh RPC xuống thiết bị biên. \\
-    \midrule
-    \texttt{T09} & IoT Gateway cục bộ (AI) & AI chạy trên IoT Gateway local phân tích, phát hiện và gửi lên server ($1.0\text{ đ}$) & Dịch vụ AI tư vấn sản phẩm trên IoT Gateway cục bộ kết hợp phát hiện điều kiện mâu thuẫn đề xuất tối đa 3 sản phẩm phù hợp. \\
-    \midrule
-    \texttt{T10} & IoT Gateway cục bộ & Giao diện giám sát -- điều khiển trên IoT Gateway local ($1.\text{ đ}$) & Ứng dụng Web cục bộ song ngữ Việt -- Anh (React, WebSocket) phân tách hai vai trò: \texttt{ADMIN} và (\texttt{CUSTOMER}). \\
-    \texttt{T11} & Nền tảng CoreIOT & Sử dụng template thiết kế dashboard, giám sát và điều khiển từ xa ($1.0\text{ đ}$) & Bảng điều khiển trên CoreIOT để giám sát trạng thái hoạt động, chuỗi thời gian khoảng cách và trạng thái ba ngăn hàng, dữ liệu đồng bộ từ Gateway và gửi lệnh điều khiển từ xa (RPC). \\
-    \midrule
-    \texttt{T15} & Nền tảng CoreIOT & IoT Gateway trên CoreIOT đồng bộ với IoT Gateway local ($2.0\text{ đ}$) & Đồng bộ hai chiều giữa IoT Gateway cục bộ và thực thể IoT Gateway trên CoreIOT. \\
-    \midrule
-    \texttt{N01} & Tính năng nâng cao & Trợ lý ảo -- LLM ($1.0\text{ đ}$) & Trợ lý ảo vận hành tích hợp mô hình ngôn ngữ lớn cục bộ Ollama (\texttt{qwen3:8b}) trên IoT Gateway. \\
-\end{longtable}
-}
+\noindent\textbf{Giữa trạm biên và PC Gateway / CoreIOT:} YoloUNO xuất dòng JSON qua USB CDC lên cầu nối Python Gateway và hỗ trợ ủy quyền ngược HTTP (\texttt{/api/*}). Giữa PC Gateway với Backend sử dụng MQTT 3.1.1 trên Mosquitto. Giữa PC Gateway và đám mây sử dụng chuẩn MQTT Gateway API của CoreIOT.
 
-% \subsection{Phân tích các công nghệ bổ trợ ngoài danh sách chuẩn}
-% Bên cạnh chín mã công nghệ thuộc danh mục tiêu chuẩn ở Bảng~\ref{tab:tech_mapping}, hệ thống LLVendor
-% triển khai bốn nhóm kỹ thuật chuyên biệt ngoài danh sách nhằm đáp ứng các ràng buộc vật lý và an
-% toàn giao dịch đặc thù của máy bán hàng tự động:
-% \begin{enumerate}[label=\textbf{\arabic*.}]
-%     \item
-%         \textbf{Cảm biến khoảng cách laser Time-of-Flight GY-530 VL53L0X và phân địa chỉ $\text{I}^2\text{C}$ động bằng chương trình C/C++:}
-%         Danh mục chuẩn quy định mã \texttt{T01} dành riêng cho cảm biến $\text{I}^2\text{C}$ vận
-%         hành trên nền tảng phần mềm cấu hình sẵn Tasmota. Tuy nhiên, mô hình LLVendor sử dụng đồng
-%         thời 3 cảm biến quang học GY-530 VL53L0X có cùng địa chỉ mặc định phần cứng \texttt{0x29} và
-%         đòi hỏi phối hợp chặt chẽ ở mức mili-giây với chu trình đóng/mở cửa để bắt sự kiện sản phẩm
-%         rơi ngang qua tia laser~\cite{vl53l0x_datasheet}. Do đó, nhóm không sử dụng Tasmota mà lập
-%         trình trực tiếp bằng C/C++ trên ESP32-S3 \#1, điều khiển tuần tự 3 chân kích hoạt phần cứng
-%         \texttt{XSHUT\_1..3} theo tài liệu kỹ thuật AN4846~\cite{vl53l0x_multi_an4846} để gán lại 3
-%         địa chỉ 7-bit độc lập trên cùng một đường truyền \texttt{SDA/SCL}. Nguyên lý đo thời gian
-%         bay của xung hồng ngoại VCSEL bước sóng $940\text{ nm}$ giúp phép đo khoảng cách ít bị ảnh
-%         hưởng bởi độ phản xạ màu sắc vỏ bao bì hay ánh sáng môi trường.
-%     \item
-%         \textbf{Cơ học máng trượt nghiêng $12^\circ$ và cơ cấu cửa chắn đứng dùng động cơ Servo MG90s:}
-%         Thay vì sử dụng lò xo xoắn chiếm nhiều diện tích theo chiều sâu, mỗi tầng chứa hàng được
-%         nghiêng góc cố định $\theta = 12^\circ$ so với phương ngang ($\sin 12^\circ \approx 0.2079$,
-%         $\tan 12^\circ \approx 0.2126$). Với sản phẩm hình trụ hoặc hộp đặt nằm ngang dọc theo chiều
-%         rộng $25\text{ cm}$, thành phần trọng lực dọc mặt nghiêng
-%         $F_{\parallel} = mg\sin\theta \approx 0.208\,mg$ đủ thắng ma sát lăn/trượt để dồn sản phẩm
-%         tiếp theo về sát cửa chắn mà không tạo xung lực va đập lớn. Ở đầu thấp của máng, động cơ
-%         Servo MG90s nhận xung điều biến độ rộng LEDC PWM tần số $50\text{ Hz}$ (chu kỳ
-%         $20\text{ ms}$) để kéo thanh chắn theo phương từ trên xuống trong khoảng thời gian mở cửa đã
-%         hiệu chỉnh, giải phóng đúng một đơn vị sản phẩm trước khi hạ cửa chặn các sản phẩm kế tiếp.
-%     \item
-%         \textbf{Phân quyền chủ đề MQTT, khử trùng lặp gói tin và máy trạng thái giao dịch 8 trạng thái:}
-%         Trong môi trường mạng không dây nội bộ, việc rớt gói tin xác nhận hoặc gửi lặp bản tin kết
-%         quả từ vi điều khiển có thể dẫn đến xuất hai sản phẩm cho một giao dịch hoặc trừ lùi tồn kho
-%         nhiều lần. Hệ thống giải quyết triệt để vấn đề này bằng cách kết hợp tệp phân quyền truy cập
-%         (\texttt{ACL}) trên Mosquitto tách biệt quyền của thiết bị biên với Gateway, hủy cưỡng bức
-%         cờ \texttt{retain} trên kênh lệnh điều khiển, lưu khóa khử trùng lặp tại bảng
-%         \texttt{processed\_messages} và điều phối giao dịch qua 8 trạng thái tường minh kèm khóa
-%         hàng bi quan \texttt{SELECT ... FOR UPDATE} trên PostgreSQL.
-%     \item \textbf{Cơ chế đặt chỗ tồn kho qua thanh toán mã QR mô phỏng (\texttt{sandbox}):} Nhằm tái
-%         hiện quy trình mua hàng không tiền mặt trên máy bán hàng hiện đại, Gateway hiện thực cơ chế
-%         tạo đơn hàng có thời hạn sống $300\text{ s}$, tạm giữ số lượng tồn kho khả dụng để tránh hai
-%         khách hàng cùng mua đơn vị hàng cuối cùng trên một ngăn, phát lệnh hiển thị thông tin mã QR
-%         xuống thiết bị và tự động kích hoạt chu trình xuất hàng ngay khi nhận xác nhận thanh toán
-%         hợp lệ.
-% \end{enumerate}
+\subsubsection{Lớp IoT Gateway}
+\textbf{Nền tảng và vai trò (\texttt{T08}, \texttt{T10}, \texttt{T15}):} Triển khai trên máy tính cá nhân (Windows/Linux chạy Docker Compose + Python $\ge 3.12$) gồm ba thành phần phối hợp: (1) tiến trình cầu nối USB--Dual MQTT đọc khung JSON từ YoloUNO, đồng nhất ngưỡng $200\text{ mm}$ và phát song song lên CoreIOT và Mosquitto nội bộ; (2) dịch vụ Backend FastAPI kết nối PostgreSQL; (3) ứng dụng Web React cung cấp giao diện giám sát, mua hàng và điều khiển cục bộ.
+
+\subsubsection{Lớp trí tuệ nhân tạo}
+\textbf{Bài toán và vị trí triển khai (\texttt{T09}, \texttt{N01}):} Thay vì chạy TinyML trên vi điều khiển hạn chế bộ nhớ, nhóm triển khai hai phân hệ AI trực tiếp trên IoT Gateway cục bộ thông qua tiến trình Ollama sử dụng thống nhất mô hình \texttt{qwen3:8b}:
+
+\noindent\textbf{Dịch vụ AI tư vấn chọn sản phẩm (\texttt{T09}):} Tiếp nhận yêu cầu của khách hàng, kết hợp bộ phân tích luật xác định với suy luận ngữ nghĩa bằng Ollama \texttt{qwen3:8b}, sau đó đối chiếu tồn kho thực tế và thông tin nhãn đã xác minh trên PostgreSQL để đề xuất sản phẩm.
+
+\noindent\textbf{Trợ lý ảo vận hành (\texttt{N01}):} Phục vụ riêng vai trò quản trị viên, ánh xạ câu hỏi vận hành sang công cụ truy vấn cơ sở dữ liệu chỉ-đọc, cách ly dữ liệu trước khi tổng hợp câu trả lời bằng Ollama \texttt{qwen3:8b} và tự chuyển về báo cáo trực tiếp nếu Ollama tắt.
+
+\subsubsection{Lớp ứng dụng và nền tảng CoreIOT}
+\textbf{Ứng dụng Web cục bộ (\texttt{T07}, \texttt{T10}):} Cùng một mã nguồn React được phục vụ cả trên PC Gateway lẫn bản nhúng vào Flash của YoloUNO, phân tách rõ vai trò \texttt{ADMIN} (8 phân trang quản trị và \texttt{/wifi}) với \texttt{CUSTOMER} (trang \texttt{/shop}).
+
+\noindent\textbf{Nền tảng đám mây CoreIOT (\texttt{T11}, \texttt{T15}):} Sử dụng thực thể cùng hàng đợi đồng bộ; sử dụng mẫu Dashboard/Widget trên CoreIOT để trực quan hóa biểu đồ thời gian thực và gửi 4 lệnh RPC trong danh sách trắng.
+
+\subsection{Ánh xạ tính năng -- yếu tố công nghệ}
+Mỗi tính năng trong Bảng~\ref{tab:features} được ánh xạ tường minh sang danh mục yếu tố công nghệ cơ bản (\texttt{T01}--\texttt{T15}) và tính năng nâng cao (\texttt{N01}--\texttt{N07}) tại Bảng~\ref{tab:tech_mapping}.
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \renewcommand{\arraystretch}{1.28}
+    \setlength{\tabcolsep}{4pt}
+    \caption{Ánh xạ tính năng hệ thống với các yếu tố công nghệ đăng ký.}
+    \label{tab:tech_mapping}
+    \begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{1.6cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.9cm}|>{\centering\arraybackslash}p{3.4cm}|}
+        \hline
+        \rowcolor{tealhead}
+        \textcolor{white}{\textbf{Tính năng}} & \textcolor{white}{\textbf{Mô tả ngắn}} & \textcolor{white}{\textbf{Mã công nghệ}} & \textcolor{white}{\textbf{Thiết bị / Thành phần}} \\
+        \hline
+        \texttt{F01}, \texttt{F02} & Đọc 3 cảm biến laser VL53L0X (ngưỡng $200\text{ mm}$) và điều khiển 3 Servo MG90s & \texttt{T06} & ESP32-S3-N16R8 \\
+        \hline
+        \texttt{F03} & Truyền nhận JSON không dây ESP-NOW kênh 1 lọc trùng \texttt{seq}; Webserver nhúng Flash \& cấp Wi-Fi ký số HMAC-SHA256 & \texttt{T06} (1.5đ), \texttt{T07} (1.0đ) & ESP32-S3 $\leftrightarrow$ YoloUNO \\
+        \hline
+        \texttt{F04} & Cầu nối PC Gateway đọc USB CDC ($2048\text{ B}$), Dual MQTT + ACL, Backend FastAPI/PostgreSQL. & \texttt{T08} (1.0đ) & PC IoT Gateway \\
+        \hline
+        \texttt{F05} & Dịch vụ AI tư vấn chọn sản phẩm cục bộ dùng luật xác định + Ollama \texttt{qwen3:8b}. & \texttt{T09} (1.0đ) & PC IoT Gateway (AI) \\
+        \hline
+        \texttt{F06} & Giao diện Web cục bộ React & \texttt{T10} (1.0đ), \texttt{N01} (1.0đ) & PC IoT Gateway \\
+        \hline
+        \texttt{F07} & Đồng bộ hai chiều Telemetry/Attributes qua MQTT Gateway API & \texttt{T11} (1.0đ), \texttt{T15} (2.0đ) & PC Gateway $\leftrightarrow$ CoreIOT \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\subsection{Công nghệ mới}
+Không sử dụng.
+
+\subsection{Danh sách thiết bị phần cứng}
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \renewcommand{\arraystretch}{1.28}
+    \setlength{\tabcolsep}{4pt}
+    \caption{Danh sách thiết bị phần cứng sử dụng trong hệ thống LLVendor.}
+    \label{tab:hardware_list}
+    \begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{0.8cm}|>{\raggedright\arraybackslash}p{3.9cm}|>{\centering\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{0.8cm}|>{\raggedright\arraybackslash}X|}
+        \hline
+        \rowcolor{tealhead}
+        \textcolor{white}{\textbf{STT}} & \textcolor{white}{\textbf{Thiết bị / Linh kiện}} & \textcolor{white}{\textbf{Giao tiếp}} & \textcolor{white}{\textbf{SL}} & \textcolor{white}{\textbf{Vai trò trong hệ thống}} \\
+        \hline
+        1 & ESP32-S3-N16R8 ($16\text{ MB}$ Flash, $8\text{ MB}$ PSRAM) & I2C, PWM, UART0, ESP-NOW & 01 & Node điều khiển gắn trên khung 3 tầng: đọc 3 cảm biến laser và lái 3 Servo MG90s (\texttt{T06}). \\
+        \hline
+        2 & YoloUNO (nền tảng ESP32-S3, $8\text{ MB}$ Flash) & ESP-NOW, Wi-Fi AP/STA, USB CDC & 01 & Trạm cầu nối biên: thu phát ESP-NOW (\texttt{T06}), chạy Embedded Webserver (\texttt{T07}) và xuất JSONL qua USB. \\
+        \hline
+        3 & Cảm biến khoảng cách laser GY-530 VL53L0X & I2C (\texttt{0x30}--\texttt{0x32}) + XSHUT & 03 & Đo khoảng cách sản phẩm trên 3 ngăn \texttt{A01}--\texttt{A03} để xác định trạng thái còn/hết hàng. \\
+        \hline
+        4 & Động cơ Servo MG90s (góc quay $0^\circ$--$180^\circ$) & LEDC PWM $50\text{ Hz}$, 14-bit & 03 & Đóng/mở 3 cửa chắn đứng cấp phát sản phẩm tương ứng 3 ngăn \texttt{A01}--\texttt{A03}. \\
+        \hline
+        5 & Khối nguồn tách riêng $5\text{ V} / 3.3\text{ V}$ (chung GND) & Nguồn DC & 01 & Cấp nguồn động lực $5\text{ V}$ riêng cho 3 Servo MG90s và nguồn logic $3.3\text{ V}$ cho MCU/cảm biến chống sụt áp. \\
+        \hline
+        6 & Máy tính cá nhân (PC IoT Gateway) & USB CDC, LAN/Wi-Fi, MQTT & 01 & Chạy cầu nối Python Gateway, Mosquitto, FastAPI, PostgreSQL, React Web và Ollama \texttt{qwen3:8b} (\texttt{T08}--\texttt{T10}, \texttt{T15}, \texttt{N01}). \\
+        \hline
+    \end{tabularx}
+\end{table}
