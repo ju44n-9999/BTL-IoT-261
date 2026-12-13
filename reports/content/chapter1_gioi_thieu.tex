@@ -1,0 +1,98 @@
+\section{Giới thiệu}
+\label{chap:gioi_thieu}
+
+\subsection{Phát biểu vấn đề và bối cảnh nghiên cứu}
+Máy bán hàng tự động đóng vai trò là điểm phân phối hàng hóa vận hành liên tục mà không đòi
+hỏi nhân sự trực tại chỗ trong lĩnh vực bán lẻ. Tuy nhiên, các hệ thống máy bán hàng cơ điện tử
+truyền thống hoặc các mô hình IoT đơn lớp vẫn tồn tại các hạn chế kỹ thuật cần được giải quyết
+đồng bộ.
+
+Thứ nhất, việc thiếu cơ chế giám sát trạng thái hàng hóa theo thời gian thực tại từng ngăn chứa
+khiến đơn vị vận hành không thể nhận biết tức thời thời điểm ngăn hàng cạn kiệt, gây gián đoạn dịch
+vụ và làm phát sinh chi phí kiểm tra thủ công định kỳ.
+
+Thứ hai, các sự cố cơ khí phát sinh trong chu trình cấp phát sản phẩm (như kẹt cửa chắn, kẹt sản
+phẩm trên rãnh trượt hoặc lỗi cơ cấu chấp hành) nếu không được phát hiện tự động và cô lập kịp thời
+sẽ dẫn đến giao dịch thất bại lặp lại, hư hỏng động cơ cũng như làm sai lệch số liệu tồn kho giữa cơ
+sở dữ liệu phần mềm với thực tế vật lý.
+
+Thứ ba, các mô hình phụ thuộc trực tiếp và duy nhất vào máy chủ đám mây
+thường ngừng hoạt động khi đường truyền mạng diện rộng gặp sự cố, trong khi các mô hình chỉ trang bị
+bộ điều khiển cục bộ lại thiếu khả năng giám sát tập trung nhiều thiết bị từ xa, thiếu tính năng AI
+phân tích nhu cầu để tư vấn sản phẩm phù hợp theo tồn kho và thông tin nhãn đã đối chiếu, cũng như thiếu cơ chế lưu vết đồng bộ tin cậy.
+
+Sự phát triển của dòng vi điều khiển không dây, các giao thức truyền thông tầm ngắn, giao thức hàng đợi 
+bản tin nhẹ MQTT cùng nền tảng quản trị thiết bị tập trung CoreIOT cho phép xây dựng kiến trúc IoT phân tầng
+kết hợp xử lý tại biên, điều phối qua IoT Gateway cục bộ và đồng bộ đám mây. Trên cơ sở đó, đề tài
+thực hiện thiết kế, chế tạo nguyên mẫu cơ điện tử và phát triển hệ thống phần mềm hoàn chỉnh cho
+\textbf{máy bán hàng LLVendor}.
+
+\subsection{Đề xuất các tính năng của hệ thống}
+Để giải quyết các vấn đề nêu trên, hệ thống LLVendor được định nghĩa và thiết kế trên mô hình với các
+nhóm tính năng cụ thể như sau:    
+\begin{enumerate}[label=\textbf{\arabic*.}]
+    \item \textbf{Giám sát hàng hóa bằng cảm biến laser và cấp phát sản phẩm trên mô hình ba tầng:}
+        Xây dựng mô hình máy bán hàng có kích thước bao gồm 3 tầng độc lập, mỗi tầng bày bán một mặt 
+        hàng đặt nằm ngang dọc theo chiều rộng
+        mô hình trên mặt phẳng nghiêng. Mỗi tầng tích hợp 01 cảm biến khoảng cách laser
+        GY-530 VL53L0X để xác nhận tình trạng còn hàng hoặc hết hàng và 01 động cơ Servo MG90s đóng
+        mở cửa chắn theo phương từ trên xuống dưới sự điều khiển trực tiếp của vi điều khiển (ESP32-S3 \#1).
+    \item \textbf{Liên kết nội bộ không dây ESP-NOW và giao diện điều khiển cục bộ trên thiết bị:}
+        Tổ chức vi điều khiển YoloUNO giao tiếp hai chiều với ESP32-S3 \#1 thông qua giao thức
+        không dây ESP-NOW. Đồng thời, YoloUNO tự vận hành một Webserver cho phép người vận hành
+        truy cập trực tiếp trong mạng cục bộ để quan sát trạng thái từng tầng và thực hiện đóng/mở
+        kiểm tra cơ cấu cửa chắn tại chỗ.
+    % \item \textbf{Điều phối giao dịch và quản lý thiết bị trên IoT Gateway cục bộ:} Triển
+    %     khai phần mềm IoT Gateway trên máy tính cá nhân sử dụng trình môi giới Mosquitto MQTT có
+    %     phân quyền truy cập, dịch vụ FastAPI bất đồng bộ và cơ sở dữ liệu PostgreSQL. Hệ thống quản
+    %     lý vòng đời xuất hàng bằng máy trạng thái hữu hạn 8 trạng thái, chống xử lý trùng lặp gói
+    %     tin, tự động đối soát giao dịch quá hạn thời gian chờ (timeout) và hỗ trợ quy trình giữ chỗ
+    %     tồn kho qua mã thanh toán QR mô phỏng.  TODO
+    \item \textbf{Phân tích nhu cầu và tư vấn sản phẩm theo yêu cầu khách hàng trên Gateway:}
+        Tích hợp dịch vụ AI chạy trên IoT Gateway cục bộ kết hợp bộ lọc xác định với (\texttt{qwen3:8b}) phân tích yêu cầu của
+        khách hàng, đối chiếu tồn kho thực tế và thông tin nhằm tư vấn tối đa 3 sản phẩm phù hợp,
+        đồng thời ghi vết kiểm toán và hỗ trợ đồng bộ kết quả phân tích lên CoreIOT.
+    \item \textbf{Giao diện giám sát -- mua hàng cục bộ và trợ lý ảo vận hành LLM:} Cung cấp ứng dụng
+        Web song ngữ Việt -- Anh trên nền tảng React và WebSocket phân tách vai trò quản trị (giám sát
+        tồn kho, sản phẩm, đơn hàng, cảnh báo) và vai trò khách hàng (tư vấn AI, mua hàng QR mô phỏng).
+        Tích hợp trợ lý ảo vận hành kết nối mô hình ngôn ngữ lớn cục bộ Ollama (\texttt{qwen3:8b}) tra
+        cứu trạng thái máy và tồn kho từ cơ sở dữ liệu chỉ-đọc.
+    \item \textbf{Đồng bộ IoT Gateway hai chiều và điều khiển từ xa trên nền tảng CoreIOT:} Thiết
+        lập cơ chế đồng bộ giữa IoT Gateway cục bộ và IoT Gateway trên máy chủ CoreIOT thông qua
+        hàng đợi bền vững để đẩy dữ liệu đo xa (Telemetry) và thuộc tính thiết bị (Attributes) lên đám
+        mây, đồng thời sử dụng giao diện mẫu trên CoreIOT để giám sát tập trung và gửi lệnh điều khiển
+        từ xa (RPC) xuống các máy bán hàng ở mạng nội bộ.
+\end{enumerate}
+
+% \subsection{Phạm vi đề tài, phần kế thừa và phần tự phát triển}
+% Đề tài tập trung kiểm chứng cơ chế cấp phát vật lý
+% ba tầng, độ tin cậy truyền thông đa chặng và tính nhất quán dữ liệu tồn kho. Phân hệ thanh
+% toán mã QR được giới hạn ở chế độ mô phỏng kiểm soát (\textit{sandbox}) nhằm kiểm tra luồng
+% khóa giữ chỗ tồn kho mà không kết nối tài khoản ngân hàng thực. Đối với dịch vụ AI tư vấn đồ uống
+% (\texttt{T09}), hệ thống tập trung kiểm chứng đường ống phân loại nhu cầu kết hợp lọc tồn kho thực
+% tế trên ba ngăn hàng của nguyên mẫu.
+% \begin{itemize}
+%     \item \textbf{Phần kế thừa từ nền tảng hạ tầng và thư viện nguồn mở:} Đề tài sử dụng dịch vụ máy
+%         chủ đám mây CoreIOT làm hạ tầng quản trị từ xa, kế thừa đặc tả giao thức truyền thông MQTT
+%         Gateway API (\path{v1/gateway/telemetry}, \path{v1/gateway/attributes},
+%         \path{v1/gateway/rpc}) cùng hệ thống khung giao diện mẫu
+%         (\textit{dashboard/widget templates}) có sẵn trên CoreIOT. Ở tầng
+%         phần mềm cơ sở, dự án sử dụng trình điều khiển thanh ghi tiêu chuẩn cho cảm biến
+%         VL53L0X~\cite{vl53l0x_datasheet}, thư viện giao thức ESP-NOW của
+%         Espressif~\cite{espnow_guide}, trình môi giới bản tin Eclipse Mosquitto~\cite{mqtt_v311},
+%         khung phát triển Web FastAPI, React và thư viện học máy Scikit-learn~\cite{breiman_rf}.
+%     \item \textbf{Phần nhóm tự thiết kế và hiện thực hoàn toàn:} Nhóm tự thiết kế kết cấu cơ khí ba
+%         tầng nghiêng $12^\circ$ và sơ đồ mạch tách nguồn động lực cho 3 cảm biến laser cùng 3 động
+%         cơ servo; tự xây dựng chương trình nhúng phân địa chỉ động qua chân \texttt{XSHUT}, chu
+%         trình kiểm soát rơi hàng trên ESP32-S3 \#1, liên kết ESP-NOW và trang giao diện Embedded
+%         Webserver trên YoloUNO; tự thiết kế lược đồ 16 bảng cơ sở dữ liệu, máy trạng thái giao
+%         dịch 8 trạng thái, bốn tiến trình nền, bộ kết nối đồng bộ hàng đợi \texttt{SyncOutbox},
+%         dịch vụ AI tư vấn đồ uống theo yêu cầu khách hàng, cơ chế cách ly
+%         dữ liệu cho trợ lý \texttt{qwen3:8b} và toàn bộ 8 phân trang giao diện quản trị React.
+%     \item \textbf{Giới hạn phạm vi thực nghiệm:} Đề tài tập trung kiểm chứng cơ chế cấp phát vật lý
+%         ba tầng, độ tin cậy truyền thông đa chặng và tính nhất quán dữ liệu tồn kho. Phân hệ thanh
+%         toán mã QR được giới hạn ở chế độ mô phỏng kiểm soát (\textit{sandbox}) nhằm kiểm tra luồng
+%         khóa giữ chỗ tồn kho mà không kết nối tài khoản ngân hàng thực. Đối với dịch vụ AI tư vấn
+%         đồ uống (\texttt{T09}), phạm vi gợi ý được giới hạn trong danh mục sản phẩm đang nạp trên
+%         ba ngăn của nguyên mẫu.
+% \end{itemize}

@@ -1,0 +1,145 @@
+\section{Đo đạc, thử nghiệm}
+\label{chap:do_dac}
+
+\subsection{Kịch bản và phương pháp thử nghiệm}
+Quá trình kiểm chứng nguyên mẫu LLVendor được tổ chức thành bốn nhóm kịch bản:
+\begin{enumerate}[label=\textbf{\arabic*.}]
+    \item \textbf{Kịch bản 1 -- Đo kiểm cảm biến khoảng cách quang học trên mô hình ba tầng:} Đặt sản phẩm nằm ngang dọc theo chiều rộng $20\text{ cm}$ trên ba máng nghiêng $12^\circ$ (\texttt{A01}, \texttt{A02}, \texttt{A03}). Ghi nhận khoảng cách trung bình từ ba cảm biến GY-530 VL53L0X ở hai trạng thái còn hàng và hết hàng, đối chiếu ngưỡng phân tách $d_{\text{th}}$ và tính tỷ lệ nhận diện đúng qua các lần nạp/rút hàng.
+    \item \textbf{Kịch bản 2 -- Thử nghiệm cơ học chu trình đóng/mở cửa chắn đứng:} Kiểm tra cặp góc đóng $180^\circ$/mở $90^\circ$ và thời gian tự đóng $3000\text{ ms}$ của ba động cơ Servo MG90s, đánh giá tỷ lệ cấp phát đúng một đơn vị sản phẩm trên mỗi chu trình mà không kẹt cửa hay trượt dư sản phẩm kế tiếp.
+    \item \textbf{Kịch bản 3 -- Đo độ trễ truyền thông đa chặng và đồng bộ đám mây:} Đo độ trễ trung bình, độ trễ cực đại và tỷ lệ chuyển phát thành công trên năm luồng truyền thông tương ứng các mã công nghệ: từ Embedded Webserver YoloUNO sang ESP32-S3 qua ESP-NOW (\texttt{T06}, \texttt{T07}), từ ESP32-S3 qua YoloUNO và cầu nối USB CDC lên CoreIOT (\texttt{T06}, \texttt{T08}, \texttt{T15}), từ cầu nối PC Gateway qua Mosquitto và WebSocket lên giao diện React (\texttt{T08}, \texttt{T10}), từ hàng đợi đồng bộ lên CoreIOT (\texttt{T15}) và lệnh RPC từ CoreIOT xuống thiết bị (\texttt{T11}, \texttt{T15}).
+    \item \textbf{Kịch bản 4 -- Kiểm thử đơn vị tự động, đánh giá dịch vụ AI và chịu lỗi giao thức:} Thực thi bộ kiểm thử đơn vị C++ cho phần mềm điều khiển biên, bộ kiểm thử Python cho cầu nối PC Gateway, kịch bản kiểm thử dịch vụ AI tư vấn chọn sản phẩm theo yêu cầu khách hàng (\texttt{T09}) và sáu kịch bản kiểm chứng máy trạng thái tầng backend (\texttt{T08}).
+\end{enumerate}
+
+\subsection{Số liệu đo đạc cảm biến khoảng cách và cơ cấu chấp hành}
+\subsubsection{Kết quả kiểm tra cảm biến khoảng cách laser GY-530 VL53L0X}
+Hình~\ref{fig:result_physical_operation} bố trí vị trí ảnh chụp nguyên mẫu trong quá trình nạp hàng và xuất sản phẩm. Bảng~\ref{tab:exp_vl53l0x} tổng hợp khung ghi nhận số liệu đo thực nghiệm trên ba tầng; ngưỡng phân loại khay trống $d_{\text{th}} = 200\text{ mm}$ được cấu hình đồng nhất giữa mạch điều khiển ESP32-S3 (kèm lọc giữ $3000\text{ ms}$) và cầu nối PC Gateway (ưu tiên đọc trực tiếp cờ \texttt{stock} từ trường \texttt{slots}).
+
+\begin{figure}[H]
+    \centering
+    \imgplaceholder{5.4cm}{Bổ sung hình chụp nguyên mẫu vật lý LLVendor khi nạp sản phẩm trên 3 tầng nghiêng $12^\circ$ và thực hiện chu trình xuất hàng thực tế vào thư mục \texttt{picture/}.}
+    \caption{Nguyên mẫu vật lý LLVendor trong quá trình thử nghiệm chứa hàng và cấp phát sản phẩm.}
+    \label{fig:result_physical_operation}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{Số liệu đo khoảng cách và xác nhận trạng thái ngăn hàng của cảm biến GY-530 VL53L0X trên ba tầng.}
+    \label{tab:exp_vl53l0x}
+    \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}p{2.1cm}}
+        \toprule
+        \textbf{Tầng / Ngăn} & \textbf{Mặt hàng thử nghiệm} & \textbf{TB còn hàng ($\text{mm}$)} & \textbf{TB hết hàng ($\text{mm}$)} & \textbf{Ngưỡng $d_{\text{th}}$ ($\text{mm}$)} & \textbf{Tỷ lệ đúng (\%)} \\
+        \midrule
+        Tầng 1 (\texttt{A01}) & \pendingval & \pendingval & \pendingval & $200$ & \pendingval \\
+        Tầng 2 (\texttt{A02}) & \pendingval & \pendingval & \pendingval & $200$ & \pendingval \\
+        Tầng 3 (\texttt{A03}) & \pendingval & \pendingval & \pendingval & $200$ & \pendingval \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsubsection{Kết quả thử nghiệm cơ cấu cửa chắn đứng dùng Servo MG90s}
+Trên máng nghiêng $12^\circ$, góc quay và thời gian giữ mở quyết định số đơn vị sản phẩm thoát ra trong một chu trình: hạ cửa quá sớm gây kẹt cơ học, giữ mở quá lâu làm sản phẩm phía sau trượt theo. Bảng~\ref{tab:exp_servo} ghi nhận cấu hình góc/thời gian trên mạch điều khiển cùng khung số liệu thử nghiệm lặp lại trên mô hình thực tế.
+
+\begin{table}[H]
+    \centering
+    \caption{Số liệu thử nghiệm điều khiển đóng/mở cửa chắn bằng động cơ Servo MG90s.}
+    \label{tab:exp_servo}
+    \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{1.8cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.4cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}X}
+        \toprule
+        \textbf{Tầng / Ngăn} & \textbf{Góc đóng ($^\circ$)} & \textbf{Góc mở ($^\circ$)} & \textbf{Thời gian mở ($\text{ms}$)} & \textbf{Số lần thử} & \textbf{Tỷ lệ thành công (\%)} \\
+        \midrule
+        Tầng 1 (\texttt{A01}) & $180$ & $90$ & $3000$ & \pendingval & \pendingval \\
+        Tầng 2 (\texttt{A02}) & $180$ & $90$ & $3000$ & \pendingval & \pendingval \\
+        Tầng 3 (\texttt{A03}) & $180$ & $90$ & $3000$ & \pendingval & \pendingval \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Số liệu đo đạc độ trễ truyền thông và đồng bộ CoreIOT}
+Bảng~\ref{tab:exp_latency} bố trí khung ghi nhận độ trễ trung bình, độ trễ cực đại và tỷ lệ chuyển phát bản tin thành công trên năm chặng truyền thông từ biên lên máy chủ CoreIOT. Các giá trị thực đo trên cặp mạch ESP32-S3 và YoloUNO thực tế đang ở trạng thái chờ bổ sung sau khi hoàn tất đo đạc hiện trường.
+
+\begin{table}[H]
+    \centering
+    \caption{Khung số liệu đo độ trễ truyền thông và tỷ lệ chuyển phát bản tin qua các phân lớp.}
+    \label{tab:exp_latency}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.6cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}p{2.0cm}}
+        \toprule
+        \textbf{Luồng truyền thông kiểm thử (Mã công nghệ)} & \textbf{Giao thức} & \textbf{Độ trễ TB ($\text{ms}$)} & \textbf{Độ trễ cực đại ($\text{ms}$)} & \textbf{Tỷ lệ đạt (\%)} \\
+        \midrule
+        Embedded Webserver YoloUNO $\rightarrow$ ESP32-S3 (\texttt{T06, T07}) & HTTP + ESP-NOW & \pendingval & \pendingval & \pendingval \\
+        ESP32-S3 $\rightarrow$ YoloUNO $\rightarrow$ PC Gateway $\rightarrow$ CoreIOT (\texttt{T06, T08, T15}) & ESP-NOW + USB + MQTT & \pendingval & \pendingval & \pendingval \\
+        PC Gateway $\rightarrow$ Mosquitto $\rightarrow$ Giao diện React (\texttt{T08, T10}) & MQTT + WS & \pendingval & \pendingval & \pendingval \\
+        Hàng đợi đồng bộ $\rightarrow$ CoreIOT (\texttt{T15}) & MQTT Gateway & \pendingval & \pendingval & \pendingval \\
+        Lệnh RPC từ CoreIOT $\rightarrow$ PC Gateway $\rightarrow$ YoloUNO (\texttt{T11, T15}) & MQTT RPC + USB & \pendingval & \pendingval & \pendingval \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Kết quả kiểm thử đơn vị tự động cho phần mềm nhúng và cầu nối Gateway}
+Trước khi đo kiểm trực tiếp trên hai bo mạch thật, các mô-đun logic độc lập phần cứng của node điều khiển ESP32-S3 và cầu nối PC Gateway đã được kiểm thử tự động trên máy tính phát triển (Bảng~\ref{tab:unit_tests_summary}).
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \caption{Tổng hợp hạng mục kiểm thử tự động và tài nguyên biên dịch của phần mềm biên và cầu nối Gateway.}
+    \label{tab:unit_tests_summary}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Phân hệ} & \textbf{Công cụ / Môi trường} & \textbf{Phạm vi kiểm thử và kết quả ghi nhận} \\
+        \midrule
+        Node điều khiển (Unit test) & PlatformIO \texttt{native}, khung Unity & Đạt $13/13$ ca kiểm thử ($1.51\text{ s}$, không cảnh báo biên dịch): khởi tạo mặc định ($180^\circ$, \texttt{stock=0}), lọc 2 mẫu $<200\text{ mm}$, giữ đủ $3000\text{ ms}$ mới báo trống, xóa bộ đếm khi nhiễu ngắn, giữ trạng thái khi cảm biến lỗi, tự đóng Servo sau $3000\text{ ms}$, mã hóa/giải mã JSON ESP-NOW, lọc trùng \texttt{seq} từng ngăn và phân tích lệnh CLI. \\
+        \midrule
+        Node điều khiển (Biên dịch đích) & PlatformIO (ESP32-S3-N16R8, $16\text{ MB}$ Flash) & Biên dịch thành công ($19.95\text{ s}$, không lỗi); tiêu thụ RAM nội $14.2\%$ ($46{,}688 / 327{,}680\text{ byte}$) và bộ nhớ Flash $11.2\%$ ($734{,}329 / 6{,}553{,}600\text{ byte}$). \\
+        \midrule
+        Cầu nối PC Gateway (Unit test) & Python \texttt{unittest} & Bốn ca kiểm thử với cổng nối tiếp ảo và broker MQTT giả lập: phát đồng thời Dual MQTT lên CoreIOT và backend, ưu tiên cờ dòng lệnh so với tệp cấu hình, lắp ghép khung JSONL phân mảnh qua Serial kèm RPC \texttt{getStatus} và quá hạn \texttt{offline}, cùng chuyển tiếp lệnh chế độ mô phỏng. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Đánh giá dịch vụ AI tư vấn sản phẩm và kiểm thử chịu lỗi giao thức}
+\subsubsection{Kịch bản đánh giá dịch vụ AI tư vấn chọn sản phẩm trên IoT Gateway (\texttt{T09})}
+Để kiểm chứng dịch vụ AI tư vấn chọn sản phẩm trên IoT Gateway cục bộ (\texttt{T09}, sử dụng bộ luật xác định kết hợp Ollama \texttt{qwen3:0.6b} theo đầu ra JSON có cấu trúc và lọc dữ liệu nhãn đã đối chiếu), quá trình đánh giá được chia thành bốn nhóm kịch bản nhằm kiểm tra độ chính xác trích xuất điều kiện (ngân sách, loại hàng, đường, caffeine), khả năng phát hiện điều kiện mâu thuẫn hoặc ngoài phạm vi, tuân thủ tồn kho và nhãn đã xác minh, cùng cơ chế hạ cấp an toàn khi tắt Ollama. Bảng~\ref{tab:ai_recommend_eval} bố trí khung ghi nhận số liệu thực nghiệm.
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \caption{Khung số liệu đánh giá dịch vụ AI tư vấn chọn sản phẩm trên IoT Gateway cục bộ (\texttt{T09}).}
+    \label{tab:ai_recommend_eval}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.9cm} >{\centering\arraybackslash}p{2.4cm} >{\centering\arraybackslash}p{2.5cm} >{\centering\arraybackslash}p{2.1cm}}
+        \toprule
+        \textbf{Nhóm kịch bản kiểm thử} & \textbf{Số mẫu thử} & \textbf{Đúng điều kiện (\%)} & \textbf{Đúng tồn kho \& nhãn (\%)} & \textbf{Độ trễ TB ($\text{ms}$)} \\
+        \midrule
+        Yêu cầu tự nhiên kèm ngân sách, đường, caffeine (VI/EN) & \pendingval & \pendingval & \pendingval & \pendingval \\
+        Yêu cầu mâu thuẫn hoặc ngoài phạm vi (dị ứng, y tế, nhiệt độ) & \pendingval & \pendingval & \pendingval & \pendingval \\
+        Ngăn ưu tiên hết hàng hoặc nhãn chưa xác minh & \pendingval & \pendingval & \pendingval & \pendingval \\
+        Hạ cấp \texttt{catalog\_filter} (tắt Ollama) \& kiểm tra đổi nhãn & \pendingval & \pendingval & \pendingval & \pendingval \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Bên cạnh độ chính xác diễn giải nhu cầu, kiểm thử xác minh các ràng buộc an toàn đầu -- cuối: sản phẩm chưa được đối chiếu nhãn (\texttt{attributes\_verified = false}) không được gợi ý cho yêu cầu $0\text{ g}$ đường hoặc $0\text{ mg}$ caffeine; kết quả gợi ý hết hạn sau $60\text{ s}$; nếu giá hoặc mã băm thuộc tính nhãn (\texttt{product\_facts\_hash}) thay đổi giữa lúc tư vấn và lúc chọn mua, hệ thống phải từ chối tạo đơn và yêu cầu tư vấn lại.
+
+\subsubsection{Kiểm chứng sáu kịch bản chịu lỗi của giao thức và máy trạng thái}
+Sáu kịch bản sự cố đường truyền và chấp hành được dùng để kiểm chứng cơ chế bảo toàn tồn kho và ghi nhận cảnh báo của tầng backend (\texttt{T08}). Kết quả tại Bảng~\ref{tab:protocol_scenarios} cho thấy hệ thống không trừ kép tồn kho khi bản tin kết quả bị phát lặp, không phát lại lệnh vật lý khi mất phản hồi sau \texttt{ACK}, và tự khóa ngăn khi có dấu hiệu kẹt cơ khí.
+
+\begin{table}[H]
+    \centering
+    \caption{Hành vi của tầng dịch vụ IoT Gateway qua sáu kịch bản chịu lỗi giao thức.}
+    \label{tab:protocol_scenarios}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{3.5cm} >{\centering\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Kịch bản} & \textbf{Điều kiện đầu vào} & \textbf{Trạng thái cuối} & \textbf{Trừ tồn kho} & \textbf{Hành vi an toàn \& Sự kiện ghi nhận} \\
+        \midrule
+        \texttt{success} & Nhận \texttt{ACK}, trả \texttt{SUCCESS} sau $0.3\text{ s}$, \texttt{drop=True} & \texttt{SUCCESS} & Có ($-1$) & Hoàn tất giao dịch, đưa bản ghi vào hàng đợi đồng bộ CoreIOT. \\
+        \midrule
+        \texttt{fail} & Trả \texttt{FAILED}, thời gian $900\text{ ms}$, \texttt{drop=False} & \texttt{FAILED} & Không ($0$) & Giữ nguyên tồn kho, tạo cảnh báo \texttt{DISPENSE\_FAILED} mức \texttt{WARNING}. \\
+        \midrule
+        \texttt{jam} & Trả \texttt{FAILED}, thời gian $8200\text{ ms}$, dòng $740\text{ mA}$, \texttt{drop=False} & \texttt{FAILED} & Không ($0$) & Tự động khóa ngăn, tạo cảnh báo mức \texttt{CRITICAL} và đồng bộ lên CoreIOT. \\
+        \midrule
+        \texttt{timeout} & Gửi \texttt{ACK} nhưng ngắt phản hồi kết quả & \texttt{UNKNOWN} & Không ($0$) & Sau $20\text{ s}$, tiến trình nền chuyển sang \texttt{UNKNOWN}, không phát lại lệnh, chờ đối soát. \\
+        \midrule
+        \texttt{duplicate} & Phát lặp 2 bản tin kết quả cho cùng mã lệnh & \texttt{SUCCESS} & Đúng 1 lần & Cờ trừ tồn kho và cơ chế khử trùng lặp chặn trừ tồn kho lần hai. \\
+        \midrule
+        \texttt{delay} & Phản hồi kết quả trễ $2.5\text{ s}$ trong ngưỡng cho phép & \texttt{SUCCESS} & Có ($-1$) & Gửi xác nhận \texttt{result-ack} để thiết bị biên dừng phát lại. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}

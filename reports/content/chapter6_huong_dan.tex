@@ -1,0 +1,115 @@
+\section{Hướng dẫn sử dụng mã nguồn}
+\label{chap:huong_dan}
+
+\subsection{Kho mã nguồn trên GitHub và Video minh họa}
+Toàn bộ mã nguồn firmware nhúng, cầu nối PC Gateway, dịch vụ backend (tích hợp dịch vụ AI tư vấn và trợ lý ảo LLM) cùng giao diện người dùng của dự án LLVendor được quản lý tập trung tại một kho GitHub thống nhất kèm tài liệu hướng dẫn cài đặt như trình bày tại Bảng~\ref{tab:repo_links}.
+
+\begin{table}[H]
+    \centering
+    \caption{Danh mục đường dẫn kho mã nguồn và video minh họa sản phẩm.}
+    \label{tab:repo_links}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.4cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Hạng mục bàn giao} & \textbf{Đường dẫn truy cập / Trạng thái} \\
+        \midrule
+        Kho mã nguồn hợp nhất (Firmware ESP32-S3 \& YoloUNO, PC Gateway, Backend tích hợp AI/LLM, Frontend) & \url{https://github.com/ju44n-9999/BTL-IoT-261} \\
+        \midrule
+        Video demo hoạt động thực tế của hệ thống (thời lượng $5\text{--}10\text{ phút}$) & \pendingval \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Tổ chức thư mục mã nguồn}
+Kho mã nguồn \texttt{BTL-IoT-261} tổ chức thành các phân hệ cấp một tương ứng từng tầng kiến trúc:
+\begin{itemize}
+    \item \texttt{firmwareSlave/}: Dự án PlatformIO cho \textbf{ESP32-S3-N16R8} đọc 3 cảm biến VL53L0X, điều khiển 3 Servo MG90s, giao tiếp JSON ESP-NOW (\texttt{T06}) và bộ kiểm thử đơn vị Unity.
+    \item \texttt{firmwareMaster/}: Dự án PlatformIO cho \textbf{YoloUNO} (\texttt{T06}, \texttt{T07}) gồm cầu nối ESP-NOW, máy chủ HTTP Embedded Webserver nhúng giao diện vào Flash, cấp cấu hình Wi-Fi ký số HMAC-SHA256 và giao tiếp USB CDC ($2048\text{ byte}$) lên PC Gateway.
+    \item \texttt{gateway/}: Cầu nối PC Python Gateway (\texttt{T08}, \texttt{T15}) đọc cổng nối tiếp từ YoloUNO, đồng nhất ngưỡng $200\text{ mm}$ và truyền Dual MQTT lên CoreIOT cùng Mosquitto cục bộ.
+    \item \texttt{backend/}: Dịch vụ FastAPI bất đồng bộ (\texttt{T08}, \texttt{T09}, \texttt{T11}, \texttt{T15}, \texttt{N01}) quản lý cơ sở dữ liệu PostgreSQL 21 bảng (RBAC \texttt{ADMIN}/\texttt{CUSTOMER}), máy trạng thái giao dịch, thanh toán QR mô phỏng 9 trạng thái, dịch vụ AI tư vấn sản phẩm (\path{/api/v1/shop/advisor}), trợ lý ảo vận hành LLM, cấp chữ ký cấu hình Wi-Fi, bộ kết nối CoreIOT và 4 tiến trình nền.
+    \item \texttt{frontend/}: Ứng dụng React 19, TypeScript 5.9 và Vite 7 song ngữ Việt -- Anh (\texttt{T10}), dùng chung cho cả bản Web PC (8 phân trang quản trị, trang mua hàng \path{/shop} tích hợp AI tư vấn, trang \path{/wifi}) và bản nhúng Flash trên YoloUNO.
+    \item \texttt{mosquitto/}, \texttt{coreiot/} và \texttt{docs/}: Cấu hình phân quyền trình môi giới Mosquitto (ánh xạ cổng \texttt{11883}), cấu hình Docker Compose, tài liệu tích hợp CoreIOT và hướng dẫn vận hành hệ thống.
+\end{itemize}
+
+\subsection{Yêu cầu môi trường và cấu hình hệ thống}
+Môi trường biên dịch và vận hành trên máy tính cá nhân (Windows/Linux/macOS) yêu cầu:
+\begin{itemize}
+    \item \textbf{Biên dịch và nạp phần mềm nhúng:} PlatformIO CLI (\texttt{pio}), Python $\ge 3.12$ và Node.js $\ge 20$ / \texttt{npm} để sinh khóa chia sẻ HMAC và tự động biên dịch, nén gzip giao diện vào bộ nhớ Flash của YoloUNO khi xây dựng firmware.
+    \item \textbf{Cụm dịch vụ Gateway và Backend:} Docker / Docker Compose (khởi chạy trọn bộ PostgreSQL 16, Mosquitto cổng \texttt{11883}, Backend cổng \texttt{8000} và Web cổng \texttt{8080}) cùng Python $\ge 3.12$ trên máy cắm USB YoloUNO để chạy cầu nối Gateway.
+    \item \textbf{Dịch vụ AI tư vấn (\texttt{T09}) và Trợ lý ảo cục bộ (\texttt{N01}):} Cài đặt Ollama lắng nghe tại cổng \texttt{11434}, tải mô hình nhẹ \texttt{ollama pull qwen3:0.6b} cho dịch vụ AI tư vấn sản phẩm và \texttt{ollama pull qwen3:8b} cho trợ lý vận hành. Khi đặt \texttt{OLLAMA\_ENABLED=false}, tư vấn mua hàng hạ cấp về chế độ lọc danh mục còn trợ lý vận hành tổng hợp trực tiếp từ PostgreSQL.
+\end{itemize}
+
+Bảng~\ref{tab:env_config} tóm tắt các biến môi trường chính cần thiết lập trong tệp \texttt{.env} ở thư mục gốc (cho Docker Compose/Backend) và tệp \texttt{gateway/.env} (cho cầu nối USB--MQTT).
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \caption{Các biến môi trường cấu hình chính của cầu nối Gateway và dịch vụ backend.}
+    \label{tab:env_config}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Biến môi trường (Phân hệ)} & \textbf{Giá trị mẫu} & \textbf{Ý nghĩa cấu hình} \\
+        \midrule
+        \path{SERIAL_PORT} (Gateway) & \texttt{COM16} / \path{/dev/ttyACM0} & Cổng USB CDC kết nối mạch YoloUNO ở tốc độ $115200\text{ bps}$. \\
+        \midrule
+        \path{COREIOT_ENABLED}, \path{COREIOT_HOST}, \path{COREIOT_TOKEN} (Gateway) & \texttt{true}, \texttt{app.coreiot.io}, Token & Bật đồng bộ MQTT Gateway API lên CoreIOT và truyền Access Token của gateway (\texttt{T15}). \\
+        \midrule
+        \path{BACKEND_MQTT_ENABLED}, \path{BACKEND_MQTT_HOST}, \path{BACKEND_MQTT_PORT}, \path{BACKEND_MACHINE_ID} (Gateway) & \texttt{true}, IP LAN, \texttt{11883}, \texttt{VENDO\_01} & Đẩy song song đo xa từng ngăn vào Mosquitto nội bộ của backend (\texttt{T08}). \\
+        \midrule
+        \path{PROVISIONING_SECRET} (Backend \& Firmware) & Chuỗi bí mật $\ge 32$ ký tự & Khóa HMAC-SHA256 đồng bộ với YoloUNO để ký tệp cấu hình Wi-Fi (\texttt{T07}). \\
+        \midrule
+        \path{DATABASE_URL}, \path{MQTT_USERNAME} / \path{MQTT_DEVICE_USERNAME} (Backend) & PostgreSQL 16, \texttt{gateway} / \texttt{device} & Kết nối cơ sở dữ liệu 21 bảng và phân quyền ACL trên trình môi giới Mosquitto. \\
+        \midrule
+        \path{COREIOT_MODE}, \path{COREIOT_GATEWAY_TOKEN} (Backend) & \texttt{gateway}, Token & Chế độ đồng bộ hàng đợi bền vững lên CoreIOT (\texttt{T15}). \\
+        \midrule
+        \path{OLLAMA_ENABLED}, \path{SHOP_ADVISOR_MODEL}, \path{SHOP_ADVISOR_TIMEOUT_SECONDS} (Backend) & \texttt{true}, \texttt{qwen3:0.6b}, \texttt{25} & Bật dịch vụ AI tư vấn sản phẩm theo yêu cầu khách hàng trên Gateway (\texttt{T09}). \\
+        \midrule
+        \path{OLLAMA_MODEL}, \path{OLLAMA_TIMEOUT_SECONDS} (Backend) & \texttt{qwen3:8b}, \texttt{90} & Mô hình ngôn ngữ lớn cục bộ và thời hạn chờ cho trợ lý ảo vận hành (\texttt{N01}). \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\subsection{Quy trình biên dịch, nạp mạch và khởi chạy hệ thống}
+\subsubsection{Sinh khóa cấp cấu hình, biên dịch và nạp hai bo mạch ESP32-S3 và YoloUNO}
+Từ thư mục gốc của kho mã nguồn, tạo tệp cấu hình \texttt{.env}, sinh khóa chia sẻ HMAC-SHA256 đồng bộ cho backend và YoloUNO, cài đặt thư viện giao diện rồi biên dịch và nạp từng bo mạch (thay \texttt{COM16}, \texttt{COM17} bằng cổng thực tế liệt kê bởi \texttt{pio device list}):
+
+\begin{mintedbox}[title={Sinh khóa, kiểm thử đơn vị và biên dịch nạp firmware bằng PlatformIO}]{bash}
+# 1. Khoi tao .env (lan dau), sinh khoa HMAC chung va cai dat thu vien giao dien
+cp .env.example .env
+python firmwareMaster/web_gateway/scripts/provisioning_key.py
+npm --prefix frontend ci
+
+# 2. Chay 13 ca kiem thu don vi C++ (Unity) cho logic 3 ngan va ESP-NOW
+pio test -d firmwareSlave -e native
+
+# 3. Bien dich (tu dong nen gzip giao dien vao Flash) va nap cho YoloUNO va ESP32-S3
+pio run -d firmwareMaster -e yolo_uno -t upload --upload-port COM16
+pio run -d firmwareSlave -e esp32-s3-devkitc1-n16r8 -t upload --upload-port COM17
+\end{mintedbox}
+
+Để cấu hình Wi-Fi trạm (STA) cho YoloUNO (\texttt{T07}) và ghép nối với máy chủ backend trong mạng LAN, thực hiện bốn bước sau:
+\begin{enumerate}[label=\textbf{Bước \arabic*:}]
+    \item Kết nối mạng Wi-Fi khôi phục do YoloUNO phát với tên \texttt{VendoAI-Gateway} và mật khẩu \texttt{VendoAI123}, mở trình duyệt tại \url{http://192.168.4.1/wifi} và sao chép mã phiên (\texttt{nonce}) 16 ký tự (giữ nguyên nguồn bo mạch trong suốt quá trình).
+    \item Trên máy tính chạy backend, đăng nhập trang quản trị \url{http://localhost:8080/wifi} bằng tài khoản \texttt{ADMIN} (\texttt{admin / admin123}), nhập mã phiên, tên mạng Wi-Fi, mật khẩu và địa chỉ IP LAN của backend (ví dụ \url{http://192.168.1.100:8000}) để tải tệp cấu hình đã ký HMAC-SHA256 (\path{vendoai-wifi.json}).
+    \item Quay lại trang \url{http://192.168.4.1/wifi} trên AP của YoloUNO và nhập tệp cấu hình vừa tải; thiết bị xác minh chữ ký, đối chiếu mã phiên, lưu NVS rồi kết nối STA trong khi vẫn duy trì AP khôi phục.
+    \item Đảm bảo bộ định tuyến Wi-Fi và mạch điều khiển ESP32-S3 dùng cùng kênh radio (mặc định kênh \texttt{1}); khi bật nguồn, YoloUNO tự nhận bản tin ESP-NOW từ mạch điều khiển.
+\end{enumerate}
+
+\subsubsection{Khởi chạy cụm Backend, Ollama AI, Web Dashboard và cầu nối PC Gateway}
+Đóng cửa sổ Serial Monitor trên cổng USB của YoloUNO trước khi chạy cầu nối Python Gateway để tránh xung đột cổng COM, sau đó tải hai mô hình Ollama và khởi chạy hệ thống cục bộ:
+
+\begin{mintedbox}[title={Tải mô hình Ollama, khởi chạy cụm dịch vụ Docker và cầu nối PC Gateway}]{bash}
+# 1. Tai mo hinh Ollama cuc bo cho AI tu van (T09) va Tro ly van hanh (N01)
+ollama pull qwen3:0.6b
+ollama pull qwen3:8b
+
+# 2. Khoi chay PostgreSQL, Mosquitto (cong 11883), Backend (8000) va Web (8080)
+docker compose up -d --build backend web
+
+# 3. Cai dat, kiem thu va chay cau noi USB -> Dual MQTT (CoreIOT + Backend)
+cp gateway/.env.example gateway/.env
+python -m pip install -r gateway/requirements.txt
+python -m unittest discover -s gateway -p "test_*.py" -v
+python gateway/gateway.py --serial-port COM16 --backend-mqtt --coreiot
+\end{mintedbox}
+
+Trên máy tính cục bộ, giao diện quản trị và mua hàng phục vụ tại \url{http://localhost:8080} (tài khoản mẫu \texttt{admin / admin123} cho quản trị, \texttt{customer / customer123} vào trang \path{/shop} dùng AI tư vấn chọn sản phẩm và thanh toán QR mô phỏng), tài liệu API Swagger tại \url{http://localhost:8000/docs} và kiểm tra trạng thái dịch vụ AI tư vấn tại \path{/api/v1/shop/advisor/health}. Quản trị viên cần nhập thông tin loại hàng, hàm lượng đường (g), caffeine (mg), nguồn nhãn và đánh dấu đã đối chiếu trong mục \texttt{Products} trước khi thử nghiệm tư vấn dinh dưỡng. Trên máy chủ CoreIOT, tạo thực thể gateway \texttt{vending-gateway} với tùy chọn \textbf{Is gateway}, cấu hình Access Token cho cầu nối Gateway và kiểm tra các khóa \path{master_online}, \path{slave_online}, \path{tray1..3_distance_mm}, \path{tray1..3_status}, \path{tray1..3_stock}, \path{tray1..3_angle_deg} trong mục \textbf{Devices $\rightarrow$ vending-machine-01 $\rightarrow$ Latest telemetry} cùng widget gửi RPC hai chiều \texttt{getStatus} (\texttt{T11}, \texttt{T15}).

@@ -1,0 +1,343 @@
+\section{Hiện thực hệ thống}
+\label{chap:hien_thuc}
+
+\subsection{Hiện thực mô hình cơ khí và ghép nối mạch phần cứng}
+Mô hình vật lý của máy bán hàng thông minh LLVendor được chế tạo với kích thước bao tổng thể
+Dài $\times$ Rộng $\times$ Cao lần lượt là $L = 25\text{ cm}$, $W = 20\text{ cm}$ và
+$H = 35\text{ cm}$. Không gian bên trong khung máy được phân chia theo phương thẳng đứng thành 3
+tầng chứa hàng độc lập, mỗi tầng phục vụ một mặt hàng đặt nằm ngang dọc theo chiều rộng
+$20\text{ cm}$ của mô hình. Mặt cắt mô hình, vị trí gắn cảm biến
+khoảng cách laser GY-530 VL53L0X và cơ cấu cửa chắn đứng điều khiển bằng Servo MG90s được thể hiện
+tại Hình~\ref{fig:mech_cross_section}.
+
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{max width=0.95\textwidth}
+    \begin{tikzpicture}[scale=0.95, every node/.style={font=\footnotesize}]
+        % Outer frame (Side cross-section: Depth D = 20cm -> scaled to 7cm, Height H = 35cm -> scaled to 10.5cm)
+        \draw[thick, fill=gray!5] (0,0) rectangle (7.0,10.5);
+        \draw[thick, dashed, gray!60] (0.25,0.25) rectangle (6.75,10.25);
+
+        % Dimension annotations
+        \draw[{Stealth}-{Stealth}, thick] (-0.6,0) -- node[left, rotate=90, yshift=7pt] {Chiều cao $H = 35\text{ cm}$} (-0.6,10.5);
+        \draw[{Stealth}-{Stealth}, thick] (0,-0.6) -- node[below] {Chiều dài $D = 25\text{ cm}$ (Chiều rộng vuông góc mặt cắt $W = 20\text{ cm}$)} (7.0,-0.6);
+
+        % 3 inclined shelves at 12 degrees
+        \foreach \y/\tier/\code in {7.3/Tầng 1/A01, 4.4/Tầng 2/A02, 1.5/Tầng 3/A03} {
+            % Shelf ramp inclined 12 deg downward from left (back) to right (front)
+            \draw[very thick, blue!70!black] (0.5,\y+1.1) -- (5.7,\y);
+            % Horizontal reference dashed line for angle
+            \draw[dashed, black!50] (3.7,\y) -- (5.7,\y);
+            \draw[black!70] (4.3,\y) arc (180:168:1.4);
+            \node[font=\scriptsize] at (3.95,\y+0.22) {$12^\circ$};
+
+            % Product cylinder cross-section lying horizontally along width W
+            \draw[fill=orange!25, draw=orange!80!black, thick] (4.85,\y+0.58) circle (0.38);
+            \draw[fill=orange!15, draw=orange!70!black] (3.95,\y+0.77) circle (0.38);
+            \node[font=\scriptsize, text=blue!75!black, anchor=west] at (0.55,\y+1.38) {\textbf{\tier\ (\texttt{\code})}};
+
+            % VL53L0X Laser sensor mounted facing product detection zone
+            \draw[fill=teal!75!black, draw=black] (5.05,\y+1.45) rectangle (5.55,\y+1.65);
+            \draw[-{Stealth}, densely dashed, red!80!black, thick] (5.3,\y+1.45) -- (5.0,\y+0.92);
+            \node[font=\scriptsize, text=teal!70!black, anchor=east] at (5.0,\y+1.55) {VL53L0X};
+
+            % Servo MG90s + vertical top-down sliding gate
+            \draw[fill=purple!70!black, draw=black] (5.75,\y+0.05) rectangle (6.45,\y+0.45);
+            \node[font=\tiny, text=white, inner sep=0pt] at (6.10,\y+0.25) {\scalebox{0.82}{MG90s}};
+            % Vertical gate moving top-down
+            \draw[ultra thick, purple!85!black] (5.75,\y+1.25) -- (5.75,\y+0.05);
+            \draw[{Stealth}-{Stealth}, thin, purple!80!black] (6.58,\y+0.15) -- (6.58,\y+1.15);
+        }
+
+        % Legend / callout on top
+        \node[anchor=west, font=\scriptsize] at (0.5,9.85) {Cơ cấu cửa chắn: đóng/mở};
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Mặt cắt nguyên lý cơ khí mô hình 3 tầng nghiêng $12^\circ$, bố trí cảm biến laser VL53L0X và cửa chắn Servo MG90s.}
+    \label{fig:mech_cross_section}
+\end{figure}
+
+Danh mục thiết bị phần cứng sử dụng trong nguyên mẫu được tổng hợp tại Bảng~\ref{tab:hardware_bom},
+và sơ đồ khối ghép nối điện tử giữa hai vi điều khiển ESP32-S3 và YoloUNO, cụm cảm biến, cơ cấu chấp hành cùng
+khối nguồn được trình bày tại Hình~\ref{fig:hw_wiring_block}.
+
+\begin{longtable}{>{\centering\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{\dimexpr\textwidth-3.4cm-6\tabcolsep\relax} >{\centering\arraybackslash}p{2.2cm}}
+    \caption{Danh mục thiết bị phần cứng sử dụng trong nguyên mẫu LLVendor.}
+    \label{tab:hardware_bom} \\
+    \toprule
+    \textbf{STT} & \textbf{Tên thiết bị} & \textbf{Số lượng} \\
+    \midrule
+    \endfirsthead
+    \caption[]{Danh mục thiết bị phần cứng sử dụng trong nguyên mẫu LLVendor (tiếp theo).} \\
+    \toprule
+    \textbf{STT} & \textbf{Tên thiết bị} & \textbf{Số lượng} \\
+    \midrule
+    \endhead
+    \midrule
+    \multicolumn{3}{r}{\footnotesize\textit{(Xem tiếp trang sau)}} \\
+    \endfoot
+    \bottomrule
+    \endlastfoot
+    1 & Mạch vi điều khiển ESP32-S3 (ESP32-S3-N16R8) & 01 \\
+    \midrule
+    2 & Mạch vi điều khiển YoloUNO (nền tảng ESP32-S3) & 01 \\
+    \midrule
+    3 & Cảm biến khoảng cách Laser GY-530 VL53L0X & 03 \\
+    \midrule
+    4 & Động cơ Servo MG90s & 03 \\
+\end{longtable}
+
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tikzpicture}[
+        node distance=0.6cm and 1.2cm,
+        mcu/.style={draw=blue!70!black, very thick, rounded corners=4pt, fill=blue!5, minimum width=4.3cm, minimum height=3.6cm, align=center, font=\footnotesize},
+        periph/.style={draw=black!75, rounded corners=3pt, fill=white, minimum width=3.9cm, minimum height=0.95cm, align=center, font=\scriptsize},
+        pwr/.style={draw=red!75!black, thick, rounded corners=3pt, fill=red!6, minimum width=3.9cm, minimum height=0.95cm, align=center, font=\scriptsize\bfseries},
+        sig/.style={-{Stealth[length=2.2mm]}, thick, draw=teal!75!black},
+        pwm/.style={-{Stealth[length=2.2mm]}, thick, draw=purple!80!black},
+        link/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, very thick, draw=blue!75!black}
+    ]
+        % MCU 1
+        \node[mcu] (mcu1) {\textbf{ESP32-S3-N16R8 \#1}\\[6pt]\scriptsize Khối $\text{I}^2\text{C}$ Master + GPIO \texttt{XSHUT}\\\scriptsize Khối ngoại vi LEDC PWM 3 kênh\\\scriptsize Giao tiếp nội bộ ESP-NOW};
+
+        % Peripherals on left for sensors, right for servos
+        \node[periph, left=1.35cm of mcu1, yshift=1.25cm] (s1) {\textbf{GY-530 VL53L0X \#1}\\Bus $\text{I}^2\text{C}$ + \texttt{XSHUT\_1}};
+        \node[periph, left=1.35cm of mcu1] (s2) {\textbf{GY-530 VL53L0X \#2}\\Bus $\text{I}^2\text{C}$ + \texttt{XSHUT\_2}};
+        \node[periph, left=1.35cm of mcu1, yshift=-1.25cm] (s3) {\textbf{GY-530 VL53L0X \#3}\\Bus $\text{I}^2\text{C}$ + \texttt{XSHUT\_3}};
+
+        \node[periph, right=1.35cm of mcu1, yshift=1.25cm] (m1) {\textbf{Servo MG90s \#1}\\Cửa đứng ngăn \texttt{A01}};
+        \node[periph, right=1.35cm of mcu1] (m2) {\textbf{Servo MG90s \#2}\\Cửa đứng ngăn \texttt{A02}};
+        \node[periph, right=1.35cm of mcu1, yshift=-1.25cm] (m3) {\textbf{Servo MG90s \#3}\\Cửa đứng ngăn \texttt{A03}};
+
+        % Power block & MCU 2 below
+        \node[pwr, text width=4.3cm, minimum height=1.45cm, below=1.05cm of s3] (power) {Khối Nguồn 5V / 3.3V};
+        \node[mcu, text width=9.6cm, minimum height=1.45cm, anchor=west] (mcu2) at (mcu1.west |- power.center) {\textbf{YoloUNO}\\[3pt]{\scriptsize HTTP Embedded Webserver (Wi-Fi AP/STA) $\cdot$ Xuất JSONL qua USB CDC lên PC Gateway}};
+
+        % Connections
+        \draw[sig] (s1.east) -- (mcu1.west |- s1.east);
+        \draw[sig] (s2.east) -- (mcu1.west |- s2.east);
+        \draw[sig] (s3.east) -- (mcu1.west |- s3.east);
+
+        \draw[pwm] (mcu1.east |- m1.west) -- (m1.west);
+        \draw[pwm] (mcu1.east |- m2.west) -- (m2.west);
+        \draw[pwm] (mcu1.east |- m3.west) -- (m3.west);
+
+        \draw[link] (mcu1.south) -- node[right=3pt, font=\scriptsize] {ESP-NOW ($2.4\text{ GHz}$, CH 1)} (mcu2.north -| mcu1.south);
+        \draw[-{Stealth[length=2.2mm]}, dashed, red!75!black, thick] (power.north) -- node[left=2pt, font=\scriptsize, text=red!75!black] {3.3V} (s3.south);
+        \draw[-{Stealth[length=2.2mm]}, dashed, red!75!black, thick] ([yshift=0.35cm]power.east) -- ++(0.65,0) |- ([yshift=-0.55cm]mcu1.south west) -- (mcu1.south west);
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Sơ đồ khối ghép nối phần cứng giữa ESP32-S3-N16R8, YoloUNO, cụm cảm biến laser VL53L0X và động cơ Servo MG90s.}
+    \label{fig:hw_wiring_block}
+\end{figure}
+
+Về thiết kế cấp nguồn, do dòng khởi động và dòng chịu tải kẹt của mỗi động cơ Servo MG90s có thể đạt
+$500\text{--}700\text{ mA}$ ở điện áp $5\text{ V}$, việc lấy nguồn trực tiếp từ chân ổn áp trên mạch
+vi điều khiển dễ gây sụt áp tức thời (\textit{brownout}) làm khởi động lại CPU. Vì vậy, hệ thống
+tách riêng đường nguồn động lực $5\text{ V}$ cấp cho 3 động cơ Servo MG90s và đường nguồn logic
+$3.3\text{ V}$ cấp cho ESP32-S3 cùng 3 cảm biến GY-530 VL53L0X, đồng thời nối chung mặt phẳng tham
+chiếu \texttt{GND} để đồng bộ mức tín hiệu PWM.
+
+Kết quả hiện thực phần cứng thu được một khung máy ba tầng hoàn chỉnh, đảm bảo khoảng sáng quang học
+cho tia laser trên từng máng nghiêng và hành trình tịnh tiến thẳng đứng của ba cửa chắn.
+Hình~\ref{fig:hw_prototype_photo} là hình chụp thực tế mô hình lắp ráp.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{picture/LLVendor_model_1.png}
+        \label{fig:hw_prototype_side}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{picture/LLVendor_model_2.png}
+        \label{fig:hw_prototype_front}
+    \end{subfigure}
+    \caption{Mô hình thực tế trên nguyên mẫu LLVendor.}
+    \label{fig:hw_prototype_photo}
+\end{figure}
+
+\subsection{Hiện thực phần mềm nhúng, giao tiếp ESP-NOW và Embedded Webserver (\texttt{T06}, \texttt{T07})}
+\subsubsection{Quy trình khởi động trên ESP32-S3-N16R8}
+\begin{enumerate}
+    \item \textbf{Khởi tạo cảm biến :} Khi khởi động, vi điều khiển kéo cả ba chân \texttt{XSHUT} xuống mức \texttt{LOW} trong $10\text{ ms}$, sau đó bật tuần tự từng ngăn. Nếu một cảm biến vượt quá hạn đọc liên tiếp, kênh đó chuyển sang trạng thái \texttt{NOT\_READY} mà không chặn hai ngăn còn lại.
+    \item \textbf{Máy trạng thái ngăn hàng và điều khiển Servo:} Ngăn được kết luận trống khi khoảng cách $\ge 200\text{ mm}$ duy trì liên tục $3\text{ s}$, và chuyển sang còn hàng (\texttt{stock = 1}) sau 2 mẫu hợp lệ liên tiếp $< 200\text{ mm}$. Trạng thái tồn kho được giữ nguyên khi cảm biến gặp lỗi tạm thời (\texttt{TIMEOUT}, \texttt{NOT\_READY}). Ba động cơ Servo MG90s được điều khiển bằng xung LEDC $50\text{ Hz}$, độ phân giải $14\text{-bit}$ ($500\text{--}2400\,\mu\text{s}$), khởi tạo ở góc đóng $180^\circ$; khi nhận lệnh mở, servo quay về $90^\circ$ và bộ định thời không chặn tự động trả về $180^\circ$ sau đúng $3000\text{ ms}$.
+    \item \textbf{Truyền nhận JSON qua ESP-NOW:} Giao tiếp ngang hàng ở tầng liên kết dữ liệu $2.4\text{ GHz}$~\cite{espnow_guide} dùng hàng đợi vòng 8 phần tử có khóa bảo vệ giữa ngắt nhận Wi-Fi và vòng lặp chính để tránh tranh chấp bus. Mọi gói lệnh nhận vào được kiểm tra cú pháp JSON theo RFC 8259 (từ chối khóa lạ, khóa trùng, giá trị ngoài miền) và lọc trùng theo số thứ tự gói (\texttt{seq}) độc lập cho từng ngăn. Gói đo xa gồm 8 trường (\texttt{id}, \texttt{stock}, \texttt{servo}, \texttt{seq}, \texttt{angle\_deg}, \texttt{command\_seq}, \texttt{sensor\_status}, \texttt{distance\_mm}) được phát khi khởi động, khi đổi trạng thái, sau khi thực thi lệnh và định kỳ mỗi $1000\text{ ms}$.
+\end{enumerate}
+
+\subsubsection{Cầu nối ESP-NOW (\texttt{T06}), Embedded Webserver (\texttt{T07}) và USB CDC trên YoloUNO}
+Mạch YoloUNO (ESP32-S3, bộ nhớ Flash $8\text{ MB}$) vận hành song song ba phân hệ đảm nhiệm cầu nối không dây ESP-NOW (\texttt{T06}), máy chủ Web cục bộ (\texttt{T07}) và truyền dữ liệu qua cổng USB nối tiếp lên PC Gateway:
+\begin{itemize}
+    \item \textbf{Thu nhận và điều phối ESP-NOW:} Khung tin nhận qua Wi-Fi được đưa vào hàng đợi FreeRTOS 8 phần tử để tác vụ nền giải mã JSON an toàn đa luồng. Khi khởi động, mạch ghim địa chỉ MAC của mạch điều khiển đầu tiên gửi gói hợp lệ tới khi khởi động lại (hoặc đọc MAC và kênh Wi-Fi lưu bền vững trong NVS). Khi phát lệnh đóng/mở, cầu nối theo dõi phản hồi khớp mã lệnh và cờ trạng thái trong cửa sổ $5000\text{ ms}$ theo 5 trạng thái (\texttt{idle}, \texttt{sent}, \texttt{confirmed}, \texttt{timeout}, \texttt{send\_failed}) và không tự gửi lại để tránh mở ngăn lặp. Do động cơ MG90s không có bộ mã hóa vị trí cơ khí, trạng thái \texttt{confirmed} xác nhận vi điều khiển đã xử lý lệnh đặt xung PWM. Khi dữ liệu đo cũ quá $5000\text{ ms}$ hoặc hai mạch lệch kênh Wi-Fi, giao diện tự khóa thao tác.
+    \item \textbf{Máy chủ HTTP Embedded Webserver và cấp cấu hình Wi-Fi ký số:} YoloUNO phát điểm truy cập Wi-Fi khôi phục \path{VendoAI-Gateway} (mật khẩu \path{VendoAI123}, IP \path{192.168.4.1}, kênh \texttt{1}, mã hóa WPA2-PSK) và hỗ trợ song song chế độ trạm (STA) lưu trong NVS. Toàn bộ ứng dụng React (dùng chung tài nguyên với bản PC, không phụ thuộc CDN) được nén gzip và ghi trực tiếp vào bộ nhớ Flash ánh xạ theo phân đoạn $4096\text{ byte}$. YoloUNO không dùng tài khoản quản trị riêng hay mã khóa cố định trên cổng nối tiếp:
+        \begin{itemize}[nosep, topsep=2pt]
+            \item \textbf{Cấp cấu hình Wi-Fi ngoại tuyến bằng chữ ký HMAC-SHA256 (\path{/device/network/challenge}, \path{/device/network}):} Khi chưa có kết nối LAN, YoloUNO phát mã phiên ngẫu nhiên 16 ký tự thập lục phân (\texttt{nonce}) tại trang \path{/wifi}. Quản trị viên đăng nhập web backend, gọi điểm cuối ủy quyền để ký tệp cấu hình JSON (\texttt{nonce}, \texttt{ssid}, \texttt{password}, \texttt{backend\_url}) bằng thuật toán HMAC-SHA256 dùng khóa chia sẻ tối thiểu 32 ký tự đồng bộ giữa backend và firmware, sau đó nhập tệp trở lại AP. YoloUNO kiểm tra chữ ký theo thời gian hằng và đối chiếu \texttt{nonce} trước khi ghi NVS rồi xoay mới \texttt{nonce} nhằm chống phát lại.
+            \item \textbf{Điểm cuối điều khiển phần cứng có xác thực backend (\path{/device/control}, \path{/device/control/peer}, \path{/device/control/command} trả \texttt{202 Accepted}):} Mọi yêu cầu đọc trạng thái mạng hoặc tác động phần cứng trên YoloUNO được xác thực trực tiếp token JWT vai trò \texttt{ADMIN} tới điểm cuối xác thực của backend trước khi thi hành.
+            \item \textbf{Ủy quyền ngược bất đồng bộ (\path{/api/*}, \path{/health/*}):} Giới hạn 4 tác vụ đồng thời (thời hạn chờ $65\text{ s}$, kích thước thân yêu cầu tối đa $16\text{ KB}$, giữ nguyên định dạng không nén cho ảnh mã QR SVG) để chuyển tiếp yêu cầu sang máy chủ FastAPI khi kết nối STA sẵn sàng.
+        \end{itemize}
+    \item \textbf{Truyền dữ liệu qua USB CDC:} Mỗi $1000\text{ ms}$, YoloUNO xuất ảnh chụp trạng thái dưới dạng một dòng JSONL (tối đa $2048\text{ byte}$) ở tốc độ $115200\text{ bps}$ gồm mảng khoảng cách \texttt{distances\_mm}, mảng chi tiết từng ngăn \texttt{slots} (\texttt{online}, \texttt{stock}, \texttt{servo}, \texttt{angle\_deg}, \texttt{seq}, \texttt{command\_seq}, \texttt{sensor\_status}, \texttt{distance\_mm}, \texttt{age\_ms}), kênh Wi-Fi \texttt{wifi\_channel} và cờ \texttt{radio\_ready}, đồng thời đáp ứng lệnh RPC \texttt{getStatus} kèm mã yêu cầu 32 ký tự. Hệ thống cũng hỗ trợ chế độ biên dịch mô phỏng để kiểm thử độc lập PC Gateway khi chưa ghép mạch điều khiển.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \imgplaceholder{5.2cm}{Bổ sung ảnh chụp màn hình giao diện Embedded Webserver trên YoloUNO tại \texttt{http://192.168.4.1} (trang cấu hình \texttt{/wifi} ký số HMAC-SHA256 hoặc giao diện nhúng phục vụ từ Flash -- minh chứng \texttt{T07}) vào thư mục \texttt{picture/}.}
+    \caption{Giao diện cấu hình và phục vụ cục bộ trên Embedded Webserver của YoloUNO (\texttt{T07}).}
+    \label{fig:embedded_webserver_ui}
+\end{figure}
+
+\subsection{Hiện thực IoT Gateway cục bộ và điều phối giao dịch (\texttt{T08})}
+\subsubsection{Cầu nối PC Gateway đọc USB CDC và phân phối Dual MQTT}
+Trên máy tính cục bộ, tiến trình cầu nối Python đọc liên tục khung JSONL (giới hạn $2048\text{ byte}$) từ YoloUNO qua cổng USB CDC $115200\text{ bps}$ và chuyển tiếp đồng thời tới hai trình môi giới MQTT (CoreIOT và Mosquitto nội bộ). Nếu mất bản tin hợp lệ quá $5\text{ s}$ hoặc ngắt cáp USB, cầu nối đánh dấu mạch biên ngoại tuyến, chuyển trạng thái ba ngăn sang \texttt{offline} và tự thử kết nối lại sau mỗi $2\text{ s}$.
+
+Ở tầng tổng hợp dữ liệu lên CoreIOT, cầu nối đã đồng nhất ngưỡng phân loại khay trống về $200\text{ mm}$ khớp với mạch điều khiển ESP32-S3: khi khung USB mang mảng chi tiết \texttt{slots}, cầu nối ưu tiên sử dụng trực tiếp cờ \texttt{stock} đã lọc chống nhiễu $3\text{ s}$ từ mạch biên; chỉ khi nhận khung giản lược mới áp dụng ngưỡng dự phòng $\ge 200\text{ mm}$ cho nhãn \texttt{empty} và $< 200\text{ mm}$ cho nhãn \texttt{in\_stock}. Giá trị \texttt{null} khi mạch điều khiển còn trực tuyến nhận nhãn \texttt{sensor\_error} (không chuyển về $0\text{ mm}$).
+
+Khi kích hoạt đồng thời hai đích MQTT, mỗi mẫu hợp lệ được phân phối song song: (1) đăng ký thực thể thiết bị qua \path{v1/gateway/connect}, đẩy chuỗi đo xa lên \path{v1/gateway/telemetry} (gồm \path{master_online}, \path{slave_online}, \path{demo} và bộ thông số từng ngăn \path{tray1..3_distance_mm}, \path{tray1..3_status}, \path{tray1..3_sensor_status}, \path{tray1..3_stock}, \path{tray1..3_servo}, \path{tray1..3_angle_deg}, \path{tray1..3_seq}, \path{tray1..3_age_ms}) và xử lý RPC hai chiều \path{v1/gateway/rpc} (phương thức \texttt{getStatus}, thời hạn chờ $3\text{ s}$); (2) đẩy trạng thái trực tuyến của hai nút logic lên \path{control/status} và đẩy đo xa chi tiết từng ngăn \texttt{A01}--\texttt{A03} (cờ \path{inventory_authoritative=false}) lên chủ đề \path{vendoai/v1/{machine_id}/sensor/telemetry} của Mosquitto nội bộ. Do nguyên mẫu phần cứng hiện chưa lắp cảm biến xác nhận hàng rơi độc lập tại khay nhận, cầu nối chủ động phản hồi từ chối (\texttt{accepted = false}) với lệnh \texttt{DISPENSE} từ luồng bán hàng tự động nhằm tránh ghi nhận nhầm giao dịch thành công khi mới quay servo.
+
+\subsubsection{Không gian chủ đề MQTT nội bộ và kiểm soát truy cập}
+Tầng dịch vụ backend giao tiếp qua giao thức MQTT 3.1.1~\cite{mqtt_v311} trên trình môi giới Eclipse Mosquitto dưới tiền tố \path{vendoai/v1/{machine_id}/...}. Bảng~\ref{tab:mqtt_topics} đặc tả các chủ đề bản tin, chiều truyền, mức QoS và quy tắc lưu giữ (\textit{retain}).
+
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \caption{Đặc tả không gian chủ đề MQTT nội bộ của IoT Gateway cục bộ.}
+    \label{tab:mqtt_topics}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.8cm} >{\centering\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{0.9cm} >{\raggedright\arraybackslash}X}
+        \toprule
+        \textbf{Chủ đề (\texttt{vendoai/v1/\{machine\}/...})} & \textbf{Chiều truyền} & \textbf{QoS} & \textbf{Chức năng và chính sách an toàn} \\
+        \midrule
+        \texttt{sensor/telemetry} & Biên/Cầu nối $\rightarrow$ Backend & 1 & Nhận mảng khoảng cách 3 ngăn, trạng thái cửa và dữ liệu cảm biến. \\
+        \texttt{control/status} & Biên $\rightarrow$ Backend & 0 & Phát nhịp tim (\textit{heartbeat}) và báo cáo phiên bản phần mềm nhúng. \\
+        \texttt{control/command} & Backend $\rightarrow$ Biên & 1 & Gửi lệnh \texttt{DISPENSE}, \texttt{CANCEL}, \texttt{OTA\_START} hoặc hiển thị mã QR; bắt buộc \texttt{retain=False}. \\
+        \texttt{control/ack} & Biên $\rightarrow$ Backend & 1 & Xác nhận tiếp nhận lệnh và bắt đầu kích hoạt cơ cấu chấp hành. \\
+        \texttt{control/result} & Biên $\rightarrow$ Backend & 1 & Báo cáo kết quả \texttt{SUCCESS}/\texttt{FAILED}, cờ rơi hàng và thời gian mở cửa. \\
+        \texttt{control/result-ack} & Backend $\rightarrow$ Biên & 1 & Xác nhận đã ghi bền vững kết quả để biên dừng phát lại; \texttt{retain=False}. \\
+        \texttt{control/ota} & Biên $\rightarrow$ Backend & 1 & Báo cáo tiến độ cập nhật phần mềm nhúng OTA. \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Hai cơ chế bảo vệ được áp dụng tại trình môi giới: (1) danh sách kiểm soát truy cập (ACL) cấp toàn quyền đọc/ghi trên \path{vendoai/v1/#} cho tài khoản \texttt{gateway}, còn tài khoản \texttt{device} chỉ được đọc \path{control/command}, \path{control/result-ack} và ghi lên các chủ đề phản hồi; (2) cưỡng bức hủy cờ \texttt{retain} trên mọi kênh lệnh để thiết bị không thực thi lại lệnh cũ sau khi khởi động lại.
+
+\subsubsection{Máy trạng thái hữu hạn 8 trạng thái và bảo toàn tồn kho}
+Mỗi yêu cầu xuất hàng được điều phối bởi máy trạng thái hữu hạn 8 trạng thái (Hình~\ref{fig:dispense_fsm}). Nếu giao dịch ở trạng thái \texttt{DISPATCHED} quá $8\text{ s}$ không nhận được \texttt{ACK}, tiến trình nền chuyển sang \texttt{TIMEOUT}; nếu đã nhận \texttt{ACK} (\texttt{IN\_PROGRESS}) nhưng quá $20\text{ s}$ chưa có kết quả cuối, trạng thái chuyển sang \texttt{UNKNOWN} để chờ đối soát thay vì tự phát lại lệnh vật lý.
+
+\begin{figure}[H]
+    \centering
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tikzpicture}[
+        node distance=1.35cm and 1.75cm,
+        st/.style={draw=black!80, thick, rounded corners=4pt, fill=blue!4, minimum width=2.45cm, minimum height=0.85cm, align=center, font=\scriptsize\bfseries},
+        termok/.style={st, fill=green!12, draw=green!55!black},
+        termerr/.style={st, fill=red!10, draw=red!65!black},
+        termwarn/.style={st, fill=orange!14, draw=orange!75!black},
+        tr/.style={-{Stealth[length=2.1mm]}, thick, draw=black!75, font=\scriptsize}
+    ]
+        \node[st] (pending) {PENDING};
+        \node[st, right=of pending] (dispatched) {DISPATCHED};
+        \node[st, right=of dispatched] (inprog) {IN\_PROGRESS};
+        \node[termok, right=of inprog] (success) {SUCCESS};
+
+        \node[termerr, below=1.35cm of pending] (cancelled) {CANCELLED};
+        \node[termwarn, below=1.35cm of dispatched] (timeout) {TIMEOUT};
+        \node[termwarn, below=1.35cm of inprog] (unknown) {UNKNOWN};
+        \node[termerr, below=1.35cm of success] (failed) {FAILED};
+
+        \draw[tr] (pending) -- node[above] {Publish MQTT} (dispatched);
+        \draw[tr] (dispatched) -- node[above] {Nhận \texttt{ACK}} (inprog);
+        \draw[tr] (inprog) -- node[above] {\texttt{result=SUCCESS}} (success);
+
+        \draw[tr] (pending) -- node[left] {Hủy lệnh} (cancelled);
+        \draw[tr] (dispatched.south west) -- node[above left, pos=0.45] {Hủy} (cancelled.north east);
+        \draw[tr] (dispatched) -- node[left] {Quá $8\text{ s}$ không \texttt{ACK}} (timeout);
+        \draw[tr] (inprog) -- node[left] {Quá $20\text{ s}$ không kết quả} (unknown);
+        \draw[tr] (inprog.south east) -- node[right, pos=0.5] {\texttt{result=FAILED}} (failed.north west);
+
+        \draw[tr, dashed, blue!70!black] (timeout) -- node[below] {Đối soát / Kết quả trễ} (unknown);
+        \draw[tr, dashed, green!50!black] (unknown.north east) -- node[left, pos=0.65] {Đối soát OK} (success.south west);
+        \draw[tr, dashed, red!65!black] (unknown) -- node[below] {Đối soát lỗi} (failed);
+    \end{tikzpicture}
+    \end{adjustbox}
+    \caption{Máy trạng thái 8 trạng thái quản lý vòng đời giao dịch xuất hàng trên IoT Gateway cục bộ.}
+    \label{fig:dispense_fsm}
+\end{figure}
+
+Để ngăn xử lý lặp bản tin MQTT và tranh chấp tồn kho đồng thời, tầng dịch vụ sử dụng khóa khử trùng lặp theo định danh bản tin bằng giao dịch lồng (\textit{savepoint}) trên PostgreSQL kết hợp khóa hàng bi quan ở mức bản ghi ngăn hàng và cờ đánh dấu trừ tồn kho đúng một lần khi giao dịch đạt \texttt{SUCCESS}.
+
+\subsubsection{Kiến trúc dịch vụ Backend, lược đồ 21 bảng và 4 tiến trình nền}
+Tầng backend sử dụng FastAPI bất đồng bộ (Python $\ge 3.12$) kết nối PostgreSQL 16 qua SQLAlchemy 2.0 Async và Alembic (8 bản di trú lược đồ). Cơ sở dữ liệu gồm 21 bảng chia thành bốn nhóm:
+\begin{itemize}
+    \item \textbf{Định danh, phân quyền và phần cứng:} quản lý người dùng và phiên đăng nhập (RBAC hai vai trò \texttt{ADMIN} và \texttt{CUSTOMER}, xác thực JWT và băm mật khẩu \texttt{bcrypt}), danh sách máy, thiết bị biên, cấu hình ngăn hàng (ràng buộc miền tồn kho và chặn hai giao dịch đồng thời trên cùng một ngăn) và danh mục sản phẩm mở rộng 7 thuộc tính tư vấn đã đối chiếu (\texttt{category}, \texttt{volume\_ml}, \texttt{sugar\_g}, \texttt{caffeine\_mg}, \texttt{ingredients}, \texttt{attributes\_source}, \texttt{attributes\_verified}).
+    \item \textbf{Giao dịch và thanh toán mô phỏng:} lưu lịch sử giao dịch xuất hàng, hàng đợi lệnh thiết bị, đơn đặt hàng giữ chỗ 9 trạng thái (\texttt{WAITING\_PAYMENT}, \texttt{PAID}, \texttt{DISPENSING}, \texttt{COMPLETED}, \texttt{EXPIRED}, \texttt{CANCELLED}, \texttt{REVIEW\_REQUIRED}, \texttt{REFUND\_REQUIRED}, \texttt{REFUNDED}) kèm mã băm SHA-256 thuộc tính nhãn sản phẩm (\texttt{product\_facts\_hash}), bản ghi chuyển khoản mô phỏng và thông điệp hiển thị QR.
+    \item \textbf{Đo xa, cảnh báo và firmware:} lưu chuỗi thời gian đo xa, nhật ký cảnh báo có cơ chế chống lặp và chu kỳ giãn cách $300\text{ s}$, danh mục bản phát hành firmware và tác vụ cập nhật OTA.
+    \item \textbf{Hội thoại trợ lý, kiểm toán và đồng bộ:} lưu phiên và lịch sử tin nhắn trợ lý ảo, nhật ký kiểm toán (bao gồm sự kiện tư vấn \texttt{SHOP\_ADVICE}), hàng đợi đồng bộ đám mây \texttt{SyncOutbox} và khóa khử trùng lặp bản tin.
+\end{itemize}
+Bốn tiến trình nền chạy song song trong dịch vụ backend gồm: kiểm tra quá hạn lệnh (chu kỳ $2\text{ s}$), giám sát nhịp tim thiết bị ($5\text{ s}$, cảnh báo ngoại tuyến sau $30\text{ s}$), đẩy hàng đợi đồng bộ CoreIOT ($2\text{ s}$) và xử lý vòng đời đơn đặt hàng thanh toán mô phỏng ($2\text{ s}$, thời hạn giữ chỗ $300\text{ s}$).
+
+\subsection{Hiện thực dịch vụ AI tư vấn sản phẩm và trợ lý ảo LLM (\texttt{T09}, \texttt{N01})}
+\subsubsection{Dịch vụ AI tư vấn chọn sản phẩm theo yêu cầu khách hàng (\texttt{T09})}
+Khác với trợ lý vận hành \texttt{N01}, yếu tố công nghệ \texttt{T09} được hiện thực dưới dạng dịch vụ AI tư vấn chọn sản phẩm chạy trực tiếp trên IoT Gateway cục bộ (tích hợp trong tầng dịch vụ backend tại \path{/api/v1/shop/advisor}, phục vụ đồng nhất cả giao diện Web PC lẫn giao diện nhúng trên YoloUNO). Hệ thống kết hợp bộ phân tích luật xác định, suy luận ngữ nghĩa bằng mô hình ngôn ngữ gọn nhẹ cục bộ và tầng kiểm chứng dữ liệu sản phẩm trên cơ sở dữ liệu theo bốn bước:
+\begin{enumerate}
+    \item \textbf{Phân tích ràng buộc xác định song ngữ (VI/EN):} Yêu cầu của khách hàng (tối đa $500$ ký tự) cùng các bộ lọc trên giao diện được chuẩn hóa Unicode để trích xuất ngân sách tối đa (phân biệt biên $\le$ và $<$), loại hàng (\texttt{beverage}, \texttt{snack} và 6 phân loại chi tiết \texttt{water}, \texttt{coffee}, \texttt{tea}, \texttt{soft\_drink}, \texttt{energy\_drink}, \texttt{snack}), ngưỡng đường ($0\text{ g}$ cho không đường, $\le 5\text{ g}$ cho ít ngọt), nhu cầu caffeine (\texttt{free}/\texttt{with}) và danh sách loại trừ. Bước này đồng thời phát hiện điều kiện mâu thuẫn (\texttt{conflict}) và chặn sớm các yêu cầu ngoài phạm vi dữ liệu có thể xác minh (\texttt{unsupported}: dị ứng, bệnh lý, nhiệt độ nóng/lạnh, thuần chay, gluten, protein, calo, không sữa, ngoại tệ).
+    \item \textbf{Hiểu ngữ nghĩa bằng AI cục bộ theo đầu ra JSON có cấu trúc:} Với các yêu cầu hợp lệ còn ứng viên khả dụng, dịch vụ gọi tiến trình Ollama cục bộ sử dụng mô hình gọn nhẹ \texttt{qwen3:0.6b} (tách biệt với \texttt{qwen3:8b} của \texttt{N01}, thời hạn chờ mặc định $25\text{ s}$, tối đa $60\text{ s}$, tắt chuỗi suy luận ẩn, nhiệt độ bằng $0$, giới hạn $256\text{ token}$ và xếp hàng tuần tự 1 yêu cầu tại một thời điểm)~\cite{qwen3_tech_report,ollama_structured}. Mô hình chỉ nhận văn bản nhu cầu hiện tại (không gửi danh tính, lịch sử mua hàng, giá bán hay tồn kho) và bị ràng buộc trả về đúng lược đồ JSON gồm 8 trường (\texttt{category}, \texttt{kind}, \texttt{sugar}, \texttt{caffeine}, \texttt{avoid\_coffee}, \texttt{avoid\_energy}, \texttt{goal}, \texttt{unsupported}). Nếu Ollama tắt, quá hạn hoặc trả cấu trúc sai, hệ thống tự hạ cấp an toàn về chế độ lọc danh mục (\texttt{catalog\_filter}) và cảnh báo rõ cho khách hàng.
+    \item \textbf{Lọc tồn kho thực tế và đối chiếu nhãn đã xác minh:} Ngay sau khi suy luận hoàn tất, dịch vụ truy vấn lại danh mục hiện hành của máy nhằm tránh gợi ý mặt hàng vừa bán hết. Một ngăn chỉ đủ điều kiện khi máy đang \texttt{ONLINE} (nhịp tim trong ngưỡng $30\text{ s}$), không bảo trì, không bận giao dịch khác, ngăn bật, không khóa và \texttt{current\_stock} lớn hơn số lượng đang giữ chỗ. Mọi điều kiện về đường hoặc caffeine bắt buộc sản phẩm có cờ đã đối chiếu nhãn (\texttt{attributes\_verified = true}) kèm nguồn nhãn; dữ liệu thiếu không được thay bằng số $0$. Danh sách hợp lệ được sắp xếp (ưu tiên sản phẩm có caffeine nếu mục tiêu là \texttt{energize}, sau đó theo giá tăng dần và mã ngăn), trả tối đa 3 lựa chọn kèm lý do minh bạch và thời hạn hiệu lực $60\text{ s}$ (không giữ hàng trước).
+    \item \textbf{Ghi vết kiểm toán và bảo vệ toàn vẹn nhãn khi thanh toán:} Mỗi phiên tư vấn ghi nhật ký kiểm toán \texttt{SHOP\_ADVICE} gồm chế độ xử lý, trạng thái mô hình, danh sách ngăn đề xuất và độ trễ (không lưu văn bản thô của khách). Khi khách bấm chọn mua, backend đối chiếu giá, mã sản phẩm và mã băm SHA-256 thuộc tính nhãn (\texttt{product\_facts\_hash}) ở cả bước tạo đơn lẫn bước ngay trước khi phát lệnh xuất hàng; nếu giá hoặc thông tin nhãn thay đổi giữa chừng, hệ thống từ chối tạo đơn (yêu cầu tư vấn lại) hoặc chuyển đơn đã thanh toán sang \texttt{REFUND\_REQUIRED}. Việc đồng bộ thống kê tư vấn lên CoreIOT được thiết kế đi qua hàng đợi \texttt{SyncOutbox} của tầng đồng bộ đám mây (hiện tách riêng khỏi luồng đo xa cảm biến chính).
+\end{enumerate}
+
+\begin{mintedbox}[title={Hợp đồng JSON của dịch vụ AI tư vấn chọn sản phẩm trên IoT Gateway (\texttt{T09})}]{json}
+{
+  "request": {
+    "machine_id": "VENDO_01",
+    "message": "do uong khong caffeine, it ngot, duoi 20000d",
+    "language": "vi",
+    "preferences": {"max_price": 20000, "category": "beverage", "caffeine": "free"}
+  },
+  "model_structured_output": {
+    "category": "beverage", "kind": "any", "sugar": "low", "caffeine": "free",
+    "avoid_coffee": false, "avoid_energy": false, "goal": "neutral", "unsupported": false
+  },
+  "response_summary": {
+    "mode": "local_llm", "model": "qwen3:0.6b", "model_status": "used",
+    "selected_slots": ["A01"], "expires_in_seconds": 60
+  }
+}
+\end{mintedbox}
+
+\subsubsection{Trợ lý ảo vận hành dùng mô hình ngôn ngữ lớn cục bộ (\texttt{N01})}
+Phân hệ trợ lý ảo vận hành (giới hạn cho vai trò \texttt{ADMIN}) kết nối tiến trình Ollama cục bộ sử dụng mô hình \texttt{qwen3:8b} (thời hạn chờ $90\text{ s}$) theo cơ chế chỉ tư vấn (\textit{advisory-only}), không cho phép phát lệnh điều khiển phần cứng. Mỗi câu hỏi được ánh xạ vào 5 công cụ truy vấn cơ sở dữ liệu chỉ-đọc: trạng thái máy, tổng hợp tồn kho, giao dịch gần nhất, cảnh báo đang mở và lịch sử phân tích; đồng thời lịch sử phiên hội thoại được lưu bền vững trên PostgreSQL. Dữ liệu đọc từ cơ sở dữ liệu được lọc ký tự điều khiển và đặt trong cặp thẻ cách ly \path{<untrusted_data>} trước khi sinh câu trả lời song ngữ Việt -- Anh. Khi tiến trình Ollama không khả dụng hoặc quá thời hạn chờ, hệ thống tự chuyển sang chế độ tổng hợp báo cáo văn bản trực tiếp từ cơ sở dữ liệu.
+
+\subsection{Hiện thực giao diện giám sát cục bộ và đồng bộ nền tảng CoreIOT (\texttt{T10}, \texttt{T11}, \texttt{T15})}
+\subsubsection{Giao diện Web giám sát, mua hàng và điều khiển trên IoT Gateway cục bộ (\texttt{T10})}
+Giao diện người dùng được xây dựng bằng React 19, TypeScript 5.9 và Vite 7, hỗ trợ chuyển đổi song ngữ Việt -- Anh (\texttt{vi}/\texttt{en}) từ cùng một mã nguồn cho cả bản Web trên PC Gateway (cổng \texttt{8080}) lẫn bản nén gzip nhúng vào Flash của YoloUNO:
+\begin{itemize}
+    \item \textbf{Phân hệ quản trị (\texttt{ADMIN}):} gồm 8 phân trang (\texttt{Overview}, \texttt{Machines}, \texttt{Inventory}, \texttt{Dispense}, \texttt{Alerts}, \texttt{Products} kèm biểu mẫu nhập thông tin dinh dưỡng và nguồn nhãn đã đối chiếu, \texttt{Payments}, \texttt{Assistant}) cùng trang \path{/wifi} để tạo tệp cấu hình Wi-Fi ký số HMAC-SHA256.
+    \item \textbf{Phân hệ khách hàng (\texttt{CUSTOMER}):} trang mua hàng \path{/shop} tích hợp thành phần AI tư vấn chọn sản phẩm (\texttt{T09}, kiểm tra trạng thái mô hình mỗi $30\text{ s}$), hiển thị thông tin nhãn đã đối chiếu, tạo mã QR thanh toán mô phỏng SVG và theo dõi tiến trình đơn hàng ba bước.
+\end{itemize}
+
+Khi chạy trên PC Gateway, trình duyệt giao tiếp với backend qua REST API (\path{/api/v1}) và kênh WebSocket (\path{/ws/v1/machines/{code}}) có xác thực JWT để nhận cập nhật trạng thái máy, tồn kho, giao dịch và cảnh báo theo ba mức (\texttt{INFO}, \texttt{WARNING}, \texttt{CRITICAL}) kèm ghi vết kiểm toán. Ở chế độ nhúng trên YoloUNO, giao diện bổ sung luồng đọc mã phiên và nhập tệp cấu hình Wi-Fi tại \path{/wifi}, đồng thời sử dụng cơ chế hỏi định kỳ thay cho WebSocket nhằm tiết kiệm kết nối socket trên vi điều khiển. Hình~\ref{fig:result_dashboard_ui} bố trí vị trí minh họa giao diện cục bộ.
+
+\begin{figure}[H]
+    \centering
+    \imgplaceholder{5.2cm}{Bổ sung ảnh chụp màn hình giao diện LLVendor trên IoT Gateway cục bộ (Dashboard quản trị, trang mua hàng \texttt{/shop} tích hợp AI tư vấn và Trợ lý ảo LLM -- minh chứng \texttt{T09}, \texttt{T10}, \texttt{N01}) vào thư mục \texttt{picture/}.}
+    \caption{Giao diện giám sát, mua hàng và điều khiển cục bộ trên IoT Gateway (\texttt{T10}).}
+    \label{fig:result_dashboard_ui}
+\end{figure}
+
+\subsubsection{Đồng bộ hai chiều với IoT Gateway trên CoreIOT và điều khiển từ xa (\texttt{T11}, \texttt{T15})}
+Hệ thống triển khai chuẩn giao thức MQTT Gateway API tương thích nền tảng ThingsBoard/CoreIOT trên các chủ đề \path{v1/gateway/connect}, \path{v1/gateway/telemetry}, \path{v1/gateway/attributes} và \path{v1/gateway/rpc} theo hai lớp phối hợp:
+\begin{itemize}
+    \item \textbf{Đồng bộ trực tiếp từ phần cứng qua cầu nối PC Gateway:} Ngay sau khi kết nối tới \texttt{app.coreiot.io}, cầu nối gửi yêu cầu đăng ký thực thể thiết bị (\texttt{vending-machine-01}), chờ xác nhận \texttt{PUBACK} rồi đẩy chuỗi đo xa chi tiết từng ngăn (\texttt{master\_online}, \texttt{slave\_online}, \texttt{tray1..3\_distance\_mm}, \texttt{tray1..3\_status}, \texttt{tray1..3\_stock}, \texttt{tray1..3\_servo}, \texttt{tray1..3\_angle\_deg}), đồng thời chuyển tiếp RPC \texttt{getStatus} xuống YoloUNO qua USB CDC.
+    \item \textbf{Đồng bộ nghiệp vụ bền vững từ dịch vụ backend:} Biến động trạng thái máy, tồn kho và kết quả giao dịch được ghi vào hàng đợi đồng bộ theo mẫu Transactional Outbox~\cite{kleppmann_ddia} trước khi truyền lên CoreIOT ở chế độ Gateway (mặc định tắt để tránh hai tiến trình cùng giữ một tài khoản thiết bị cloud với cầu nối PC Gateway), tránh thất thoát dữ liệu khi mất mạng tạm thời.
+\end{itemize}
+
+Trên máy chủ CoreIOT, các bảng điều khiển và widget mẫu (\texttt{T11}) trực quan hóa chuỗi thời gian đo xa và gửi lệnh RPC xuống chủ đề \path{v1/gateway/rpc}. Ở tầng nhận lệnh, IoT Gateway cục bộ chỉ chấp nhận bốn phương thức trong danh sách trắng (\texttt{dispense}, \texttt{get\_status}, \texttt{set\_maintenance}, \texttt{lock\_slot}) và ghi nhật ký kiểm toán trước khi thực thi. Hình~\ref{fig:result_coreiot_ui} bố trí khung minh họa bảng điều khiển trên CoreIOT.
+
+\begin{figure}[H]
+    \centering
+    \imgplaceholder{5.2cm}{Bổ sung ảnh chụp màn hình Dashboard trên máy chủ CoreIOT hiển thị dữ liệu Telemetry/Attributes đồng bộ từ IoT Gateway cục bộ và widget phát lệnh RPC (minh chứng \texttt{T11}, \texttt{T15}) vào thư mục \texttt{picture/}.}
+    \caption{Dashboard giám sát dữ liệu đo xa và điều khiển từ xa trên nền tảng CoreIOT (\texttt{T11}, \texttt{T15}).}
+    \label{fig:result_coreiot_ui}
+\end{figure}
