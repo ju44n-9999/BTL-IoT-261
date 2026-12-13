@@ -1,13 +1,16 @@
-\newpage
 \phantomsection
-\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\section*{TÀI LIỆU THAM KHẢO}
+\addcontentsline{toc}{section}{TÀI LIỆU THAM KHẢO}
+
+\begingroup
+\renewcommand{\section}[2]{}%
 \begin{thebibliography}{99}
 
 \bibitem{esp32s3_datasheet}
 Espressif Systems, \textit{ESP32-S3 Series Datasheet: Dual-Core XTensa LX7 MCU with Wi-Fi and Bluetooth 5 (LE)}, Version 2.0, Espressif Systems, 2024.
 
 \bibitem{espnow_guide}
-Espressif Systems, \textit{ESP-IDF Programming Guide -- ESP-NOW Wireless Communication Protocol}, Espressif Systems Technical Documentation, 2024.
+Espressif Systems, ``ESP-NOW Wireless Communication Protocol,'' \textit{ESP-IDF Programming Guide}. [Online]. Available: \url{https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html} (truy cập: 05/12/2026).
 
 \bibitem{vl53l0x_datasheet}
 STMicroelectronics, \textit{VL53L0X: World's Smallest Time-of-Flight Ranging and Gesture Detection Sensor -- Datasheet}, DocID029104 Rev 6, STMicroelectronics, 2024.
@@ -16,15 +19,19 @@ STMicroelectronics, \textit{VL53L0X: World's Smallest Time-of-Flight Ranging and
 STMicroelectronics, \textit{AN4846 Application Note: Using Multiple VL53L0X in a Single Design}, DocID029276, STMicroelectronics, 2016.
 
 \bibitem{mqtt_v311}
-OASIS Standard, \textit{MQTT Version 3.1.1 Plus Errata 01}, Edited by Andrew Banks and Rahul Gupta, OASIS, 2015.
+A. Banks and R. Gupta, Eds., \textit{MQTT Version 3.1.1 Plus Errata 01}, OASIS Standard, Dec. 2015. [Online]. Available: \url{https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/mqtt-v3.1.1.html} (truy cập: 05/12/2026).
 
 \bibitem{qwen3_tech_report}
-Qwen Team, \textit{Qwen3 Technical Report}, Alibaba Cloud, 2025.
+Qwen Team, \textit{Qwen3 Technical Report}, Alibaba Cloud, 2025. [Online]. Available: \url{https://arxiv.org/abs/2505.09388} (truy cập: 05/12/2026).
 
 \bibitem{ollama_structured}
-Ollama, \textit{Ollama Documentation: Structured Outputs Capability}, 2025. Trực tuyến: \url{https://docs.ollama.com/capabilities/structured-outputs}.
+Ollama, ``Structured Outputs Capability,'' \textit{Ollama Documentation}, 2025. [Online]. Available: \url{https://docs.ollama.com/capabilities/structured-outputs} (truy cập: 05/12/2026).
 
 \bibitem{kleppmann_ddia}
-M. Kleppmann, \textit{Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable, and Maintainable Systems}, O'Reilly Media, 2017.
+M. Kleppmann, \textit{Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable, and Maintainable Systems}, Sebastopol, CA, USA: O'Reilly Media, 2017.
+
+\bibitem{coreiot_gateway_mqtt}
+ThingsBoard, Inc., ``Gateway MQTT API Reference,'' \textit{ThingsBoard / CoreIOT Documentation}. [Online]. Available: \url{https://thingsboard.io/docs/reference/gateway-mqtt-api/} (truy cập: 05/12/2026).
 
 \end{thebibliography}
+\endgroup
